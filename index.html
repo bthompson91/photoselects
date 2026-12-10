@@ -42,9 +42,17 @@
   .pill b{font-family:"JetBrains Mono",monospace}
   .pill.dim{color:var(--muted);font-weight:500}
   .spacer{flex:1}
-  .progress{height:8px;background:var(--surface2);border-radius:999px;overflow:hidden;margin:4px 0 18px;display:none}
+  .progress{display:none;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:13px 16px 12px;margin:0 0 18px;box-shadow:var(--shadow);position:sticky;top:10px;z-index:20}
   .progress.show{display:block}
-  .progress i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .25s ease;width:0%}
+  .progress-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .progress-stage{font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+  .progress-label{font-weight:800;font-size:15.5px;letter-spacing:-.01em}
+  .progress-pct{margin-left:auto;font-family:"JetBrains Mono",monospace;font-weight:700;font-size:24px;line-height:1;color:var(--text)}
+  .progress-track{height:14px;background:var(--surface2);border-radius:999px;overflow:hidden;margin:10px 0 8px}
+  .progress-track i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .25s ease;width:0%}
+  .progress-detail{font-size:13.5px;color:var(--muted);line-height:1.5}
+  .progress-detail b{color:var(--text)}
+  @media (prefers-reduced-motion:reduce){.progress-track i{transition:none}}
 
   /* Buttons */
   .btn{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;justify-content:center;min-height:44px}
@@ -257,7 +265,15 @@
     <button class="btn small ghost" id="btnRestartTop" type="button">Restart ranking</button>
     <button class="btn small" id="btnNewTop" type="button">New folder</button>
   </div>
-  <div class="progress" id="progress"><i id="progressFill"></i></div>
+  <div class="progress" id="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Ranking progress">
+    <div class="progress-head">
+      <span class="progress-stage" id="progressStage">Ranking</span>
+      <span class="progress-label" id="progressLabel">Getting started…</span>
+      <span class="progress-pct" id="progressPct">0%</span>
+    </div>
+    <div class="progress-track"><i id="progressFill"></i></div>
+    <div class="progress-detail" id="progressDetail" aria-live="polite"></div>
+  </div>
 
   <!-- UN-PREVIEWABLE FILES: optional conversion -->
   <div class="fallbackbar" id="fallbackBar" role="alert">
@@ -306,7 +322,7 @@
     </div>
     <div class="steps">
       <div class="step"><div class="n">STEP 1</div><h3>Set your Selects target, then pick a folder</h3><p>Choose how many Selects you want at the top of this page (20, say). Any folder of JPG, PNG, WebP, GIF or SVG images — camera RAW files too (CR2, CR3, NEF, ARW, DNG, RAF and more). For RAW, the full-size JPEG preview inside the file is what you rank, under the RAW filename. If a file has no embedded preview, you'll be told how many were left out and offered an optional conversion to include them — it's slow, so it's never done without asking. Subfolders are included. Works best with 5–100 pictures.</p></div>
-      <div class="step"><div class="n">STEP 2</div><h3>Cull duplicates first, then rank</h3><p>First, shots of the same angle or moment — grouped by EXIF capture time within the window you set, checked against how the photos actually look — are culled in quick head-to-head batches, so only the best of each angle goes forward. A photo grouped by mistake can be pulled out with its “This is not a duplicate” button. Then each remaining picture is placed in the main ranking using smart head-to-heads — about <span class="mono">log₂</span> picks per picture, not every possible pair. The Reject button under either picture takes it straight out of the running and into Rejects. Every photo is also checked on this device for closed eyes, soft focus and exposure problems, flagged in plain words under the photo — a warning only, never an automatic reject.</p></div>
+      <div class="step"><div class="n">STEP 2</div><h3>Cull duplicates first, then rank</h3><p>The progress bar at the top stays on screen the whole time, showing what step you're on, the percentage through the whole ranking, how many photos are placed and how many are left. First, shots of the same angle or moment — grouped by EXIF capture time within the window you set, checked against how the photos actually look — are culled in quick head-to-head batches, so only the best of each angle goes forward. A photo grouped by mistake can be pulled out with its “This is not a duplicate” button. Then each remaining picture is placed in the main ranking using smart head-to-heads — about <span class="mono">log₂</span> picks per picture, not every possible pair. The Reject button under either picture takes it straight out of the running and into Rejects. Every photo is also checked on this device for closed eyes, soft focus and exposure problems, flagged in plain words under the photo — a warning only, never an automatic reject.</p></div>
       <div class="step"><div class="n">STEP 3</div><h3>Check the contact sheet, then sort</h3><p>Before anything is moved, you review a contact sheet in ranked order: Selects stay fully open at the top showing every photo — they never collapse or paginate — while Others and Rejects are collapsed, expand either and use Show more to see further rows there. Tick or untick any photo to adjust the set — drop below the target and you'll be prompted to pull more in from Others. Only when you confirm do the files get sorted into Selects / Rejects / Others folders, and afterwards a success screen shows the counts per group and a breakdown of why photos were rejected (closed eyes, focus, exposure, duplicates of the same angle, and manual rejects). The same statistics are in the text / CSV downloads.</p></div>
     </div>
   </section>
@@ -809,17 +825,80 @@
   function updateStats(){
     $("statTotal").textContent = items.length;
     $("statTarget").textContent = "Top " + selectsTarget + " = Selects";
-    var pct;
+    var pct = 0;
+    var stageLabel = "Ranking";
+    var label = "Getting started…";
+    var detail = "";
+    // Overall work: every grouped photo is handled once in the duplicate
+    // cull, and every photo that goes forward is handled once in the main
+    // ranking. Counting both gives one bar that only moves forward, from
+    // the first duplicate batch right through to the last placement,
+    // instead of restarting at 0% when the main ranking begins.
+    var groupedTotal = 0;
+    dupeBatches.forEach(function(b){ groupedTotal += b.length; });
+    var hasDupes = dupeBatches.length > 0;
+    var poolEst = pool.length || (ungroupedItems.length + dupeBatches.length + dupePulled.length);
+    var totalWork = groupedTotal + poolEst;
+    if(!totalWork) totalWork = items.length;
     if(stage==="dupe"){
       $("statPlaced").textContent = "Duplicate batch " + Math.min(dupeIdx+1, dupeBatches.length) + " of " + dupeBatches.length + " · " + dupeWinners.length + (dupeWinners.length===1 ? " winner" : " winners") + " through";
-      pct = dupeBatches.length ? Math.round(dupeIdx/dupeBatches.length*100) : 0;
+      var dupeDone = dupeWinners.length + dupeLosers.length + dupePulled.length + (dupeRanked ? dupeRanked.length : 0);
+      if(dupeDone > groupedTotal) dupeDone = groupedTotal;
+      pct = totalWork ? Math.round(dupeDone / totalWork * 100) : 0;
+      stageLabel = hasDupes ? "Step 1 of 2 — Culling duplicates" : "Culling duplicates";
+      label = "Batch " + Math.min(dupeIdx+1, dupeBatches.length) + " of " + dupeBatches.length;
+      var batchesDone = Math.max(0, dupeIdx);
+      detail = "<b>" + dupeDone + " of " + groupedTotal + "</b> duplicate photos sorted · <b>" + batchesDone + " of " + dupeBatches.length + "</b> batches done · <b>" + picks + "</b> picks so far — the main ranking of <b>" + poolEst + "</b> photos comes next. Overall: <b>" + pct + "%</b> of all the ranking work.";
+    } else if(stage==="contact"){
+      $("statPlaced").textContent = ranked.length + " of " + (pool.length || ranked.length) + " placed" + (rejected.length ? " · " + rejected.length + " rejected" : "");
+      pct = 100;
+      stageLabel = "Ranking complete";
+      label = "All photos ranked — check your Selects";
+      detail = "<b>" + ranked.length + "</b> photos ranked in <b>" + picks + "</b> picks" + (rejected.length ? " · <b>" + rejected.length + "</b> rejected" : "") + (dupeLosers.length ? " · <b>" + dupeLosers.length + "</b> duplicates set aside" : "") + ". Nothing left to rank — review the contact sheet below.";
+    } else if(stage==="done"){
+      var poolTotalDone = pool.length || items.length;
+      $("statPlaced").textContent = ranked.length + " of " + poolTotalDone + " placed" + (rejected.length ? " · " + rejected.length + " rejected" : "");
+      pct = 100;
+      stageLabel = "Ranking complete";
+      label = "100% — ranking finished";
+      detail = "<b>" + ranked.length + "</b> photos ranked in <b>" + picks + "</b> picks" + (rejected.length ? " · <b>" + rejected.length + "</b> rejected" : "") + ".";
     } else {
       var poolTotal = pool.length || items.length;
       $("statPlaced").textContent = ranked.length + " of " + poolTotal + " placed" + (rejected.length ? " · " + rejected.length + " rejected" : "");
-      pct = totalEstimated>0 ? Math.min(100, Math.round(picks/totalEstimated*100)) : (finished?100:0);
+      // Photos whose placement is finished or underway: queueIndex is the
+      // position in the shuffled order of the photo being placed now, so
+      // it counts placed + rejected + the one in hand, in order.
+      var mainDone = finished ? poolTotal : Math.min(queueIndex, poolTotal);
+      if(!pool.length) mainDone = ranked.length;
+      var overallDone = (hasDupes ? groupedTotal : 0) + mainDone;
+      pct = finished ? 100 : (totalWork ? Math.min(99, Math.round(overallDone / totalWork * 100)) : 0);
       if(finished) pct = 100;
+      var photosLeft = Math.max(0, poolTotal - mainDone);
+      var picksLeft = totalEstimated > 0 ? Math.max(0, totalEstimated - picks) : 0;
+      stageLabel = hasDupes ? "Step 2 of 2 — Main ranking" : "Main ranking";
+      if(finished){
+        label = "All " + poolTotal + " photos placed";
+      } else if(poolTotal){
+        label = "Placing photo " + Math.min(mainDone + 1, poolTotal) + " of " + poolTotal;
+      } else {
+        label = "Ranking…";
+      }
+      detail = "<b>" + ranked.length + " of " + poolTotal + "</b> photos placed" +
+        (rejected.length ? " · <b>" + rejected.length + "</b> rejected" : "") +
+        " · <b>" + photosLeft + "</b> still to place · <b>" + picks + "</b> picks so far" +
+        (picksLeft && !finished ? " · about <b>" + picksLeft + "</b> picks left (estimate)" : "") +
+        (hasDupes ? " · duplicates already culled" : "") + ".";
+      if(finished) detail = "<b>" + ranked.length + " of " + poolTotal + "</b> photos placed · <b>" + picks + "</b> picks in total. Ranking finished.";
     }
+    if(pct < 0) pct = 0;
+    if(pct > 100) pct = 100;
     $("statPicks").textContent = picks + " picks";
+    var progEl = $("progress");
+    if(progEl){ progEl.setAttribute("aria-valuenow", String(pct)); progEl.setAttribute("aria-valuetext", label + " — " + pct + "% through the ranking"); }
+    if($("progressStage")) $("progressStage").textContent = stageLabel;
+    if($("progressLabel")) $("progressLabel").textContent = label;
+    if($("progressPct")) $("progressPct").textContent = pct + "%";
+    if($("progressDetail")) $("progressDetail").innerHTML = detail;
     $("progressFill").style.width = pct + "%";
     $("btnUndo").disabled = history.length===0;
     $("btnDupeUndo").disabled = dupeHistory.length===0;
