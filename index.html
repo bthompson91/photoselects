@@ -1,0 +1,2293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Tier Ranking</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+  body{padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+  :root{
+    --bg:#eef0f3; --surface:#ffffff; --surface2:#e4e7ec; --surface3:#f7f8fa;
+    --text:#14161c; --muted:#626a7a; --line:#d6dae1;
+    --accent:#5a36e8; --accent-text:#fff; --accent2:#ff4b26;
+    --select:#1f9d55; --rejects:#d64545; --others:#3a7bd5; --warn:#b3261e;
+    --shadow:0 10px 30px rgba(20,22,40,.12);
+    --radius:18px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0e1014; --surface:#191c23; --surface2:#242833; --surface3:#12141a;
+      --text:#f2f3f6; --muted:#9aa2b3; --line:#2c313f;
+      --accent:#8a74ff; --accent-text:#0e1014; --accent2:#ff6a4a; --warn:#ff9d94;
+      --shadow:0 10px 30px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:"Plus Jakarta Sans",system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--text);line-height:1.45;-webkit-font-smoothing:antialiased}
+  a{color:var(--accent)}
+  .wrap{max-width:1060px;margin:0 auto;padding:20px 18px 48px}
+  .mono{font-family:"JetBrains Mono",monospace}
+
+  /* Top stats bar */
+  .statsbar{display:none;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .statsbar.show{display:flex}
+  .pill{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:600}
+  .pill b{font-family:"JetBrains Mono",monospace}
+  .pill.dim{color:var(--muted);font-weight:500}
+  .spacer{flex:1}
+  .progress{height:8px;background:var(--surface2);border-radius:999px;overflow:hidden;margin:4px 0 18px;display:none}
+  .progress.show{display:block}
+  .progress i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .25s ease;width:0%}
+
+  /* Buttons */
+  .btn{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;justify-content:center;min-height:44px}
+  .btn:hover{border-color:var(--muted)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+  .btn.primary:hover{filter:brightness(1.08)}
+  .btn.ghost{background:transparent}
+  .btn.small{padding:7px 13px;min-height:38px;font-size:13px}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn:focus-visible,.pick:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+  /* Empty / drop state */
+  .drop{border:2px dashed var(--line);background:var(--surface);border-radius:24px;padding:34px 22px 28px;text-align:center;transition:border-color .15s,background .15s}
+  .drop.drag{border-color:var(--accent);background:var(--surface3)}
+  .drop h1{font-size:clamp(26px,5vw,40px);line-height:1.05;letter-spacing:-.03em;margin:6px 0 10px;font-weight:800}
+  .drop p.lede{color:var(--muted);font-size:16px;max-width:560px;margin:0 auto 22px}
+  .drop .actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  .drop .local{margin-top:16px;font-size:13px;color:var(--muted)}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px;text-align:left}
+  @media(max-width:640px){.steps{grid-template-columns:1fr}}
+  .step{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .step .n{font-family:"JetBrains Mono",monospace;font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.08em}
+  .step h3{margin:6px 0 4px;font-size:15px}
+  .step p{margin:0;color:var(--muted);font-size:13.5px}
+  .error{display:none;background:#ffe9e6;border:1px solid #ffb4a3;color:#7a1f0d;border-radius:12px;padding:12px 14px;font-size:14px;margin-top:14px;text-align:left}
+  @media(prefers-color-scheme:dark){.error{background:#3a1710;border-color:#6b2a1a;color:#ffbfae}}
+  .error.show{display:block}
+
+  /* Duel */
+  .duel-head{text-align:center;margin:6px 0 16px}
+  .duel-head h2{font-size:clamp(22px,4vw,32px);letter-spacing:-.02em;margin:0 0 4px;font-weight:800}
+  .duel-head p{margin:0;color:var(--muted);font-size:14px}
+  .duel-head p b{color:var(--text)}
+  .arena{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:520px){.arena{gap:9px}}
+  .pick{appearance:none;border:2px solid var(--line);background:var(--surface);border-radius:20px;padding:0;cursor:pointer;overflow:hidden;text-align:left;font:inherit;color:var(--text);display:flex;flex-direction:column;transition:border-color .12s,transform .12s;box-shadow:var(--shadow)}
+  .pick:hover{border-color:var(--accent);transform:translateY(-2px)}
+  .pick:active{transform:scale(.99)}
+  .pick .imgwrap{background:var(--surface2);aspect-ratio:4/3.4;display:flex;align-items:center;justify-content:center;overflow:hidden;width:100%}
+  @media(max-width:520px){.pick .imgwrap{aspect-ratio:3/3.6}}
+  .pick img{width:100%;height:100%;object-fit:contain;display:block;background:var(--surface2)}
+  .pick .meta{padding:11px 13px 13px;width:100%}
+  .pick .name{font-weight:700;font-size:14px;line-height:1.3;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .pick .tag{font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--accent);margin-bottom:3px}
+  .pick.pivot .tag{color:var(--muted)}
+  .vs{position:absolute;left:50%;top:36%;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:50%;background:var(--text);color:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;letter-spacing:.04em;z-index:3;border:3px solid var(--bg);pointer-events:none}
+  /* Duel side column: photo card + quality box + reject button */
+  .side{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .side .pick{width:100%}
+  .qbox{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:12.5px;line-height:1.55;color:var(--muted);min-height:40px}
+  .qbox .flag{display:block;color:var(--warn);font-weight:700}
+  .qbox .desc{display:block}
+  .btn.reject{color:var(--rejects);border-color:var(--rejects)}
+  .btn.reject:hover{background:var(--rejects);border-color:var(--rejects);color:#fff}
+  .rmeta{flex:1;min-width:0}
+  .rflags{display:block;font-size:12px;color:var(--warn);font-weight:600;margin-top:2px;line-height:1.4}
+  .rdesc{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+  .strip .thumb.rej img{outline:2px solid var(--rejects);outline-offset:1px;opacity:.7}
+  .strip .thumb.rej span{color:var(--rejects);font-weight:700}
+  .duel-actions{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+  .keys{margin-top:10px;text-align:center;color:var(--muted);font-size:12.5px}
+  .keys kbd{font-family:"JetBrains Mono",monospace;background:var(--surface);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px;font-size:11.5px;color:var(--text)}
+  @media(hover:none){.keys{display:none}}
+
+  /* So-far strip */
+  .sofar{margin-top:26px}
+  .sofar h3{font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:0 0 9px;font-weight:800}
+  .strip{display:flex;gap:7px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+  .strip .thumb{flex:0 0 auto;width:56px;text-align:center}
+  .strip .thumb img{width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block;background:var(--surface2)}
+  .strip .thumb span{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--muted)}
+  .strip .thumb.next img{outline:2px dashed var(--accent2);outline-offset:2px}
+  .strip .qmark{width:56px;height:56px;border-radius:10px;border:2px dashed var(--line);display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--muted);font-size:18px}
+
+  /* Results */
+  .results-head{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin:8px 0 16px}
+  .results-head h2{font-size:clamp(24px,4.5vw,34px);letter-spacing:-.025em;margin:0;font-weight:800;line-height:1.1}
+  .results-head p{margin:4px 0 0;color:var(--muted);font-size:14px;width:100%}
+  .toggle{display:inline-flex;background:var(--surface2);border-radius:999px;padding:3px;gap:2px}
+  .toggle button{border:0;background:transparent;font:inherit;font-weight:700;font-size:13px;padding:7px 15px;border-radius:999px;cursor:pointer;color:var(--muted);min-height:36px}
+  .toggle button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 5px rgba(0,0,0,.15)}
+  .rlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .rrow{display:flex;align-items:center;gap:13px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px 14px 8px 8px}
+  .rrow img{width:62px;height:62px;object-fit:cover;border-radius:9px;flex:0 0 auto;background:var(--surface2)}
+  .rrow .rank{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:17px;min-width:38px;text-align:center}
+  .rrow.top1 .rank{color:var(--accent2)}
+  .rrow .rname{font-weight:600;font-size:14.5px;word-break:break-word;line-height:1.3}
+  .rrow .tierchip{margin-left:auto;flex:0 0 auto;border-radius:999px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12.5px;color:#fff;padding:6px 12px;white-space:nowrap}
+  .tierboard{display:flex;flex-direction:column;gap:8px}
+  .tierrow{display:flex;gap:10px;align-items:stretch}
+  @media(max-width:520px){.tierrow{flex-direction:column}.tierlabel{flex:none;padding:8px}}
+  .tierlabel{flex:0 0 104px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#fff;padding:8px;text-align:center}
+  .tieritems{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-wrap:wrap;gap:7px;align-items:flex-start;min-height:68px}
+  .tieritems img{width:56px;height:56px;object-fit:cover;border-radius:8px;background:var(--surface2)}
+  .tieritems .empty{color:var(--muted);font-size:13px;padding:8px 4px}
+  .exportbar{display:flex;gap:9px;flex-wrap:wrap;margin-top:20px}
+  .loadstatus{margin:16px auto 0;font-size:14px;color:var(--muted);max-width:560px}
+  .loadstatus b{color:var(--text)}
+
+  /* Un-previewable files / optional conversion */
+  .fallbackbar{display:none;background:#fff6da;border:1px solid #dfb93c;border-radius:16px;padding:16px 18px;margin:0 0 18px;text-align:left}
+  @media(prefers-color-scheme:dark){.fallbackbar{background:#2e270e;border-color:#8a6d1f}}
+  .fallbackbar.show{display:block}
+  .fallbackbar h3{margin:0 0 6px;font-size:16px}
+  .fallbackbar p{margin:0 0 8px;font-size:14px;line-height:1.5}
+  .fallbackbar p.warn{font-size:13.5px;opacity:.85}
+  .fallbackbar .row{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .fallbackbar .status{font-size:13.5px;font-weight:600}
+  .fallbackbar .note{font-size:13.5px;margin-top:10px}
+  .hidden{display:none !important}
+  /* Browser support notice */
+  .browsernotice{display:none;background:#fff6da;border:1px solid #dfb93c;border-radius:16px;padding:14px 16px;margin:0 0 16px;font-size:14px;line-height:1.5;text-align:left}
+  @media(prefers-color-scheme:dark){.browsernotice{background:#2e270e;border-color:#8a6d1f}}
+  .browsernotice.show{display:block}
+  .browsernotice b{font-weight:800}
+  /* Sort into folders panel */
+  .sortpanel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:20px;text-align:left}
+  .sortpanel h3{margin:0 0 6px;font-size:17px}
+  .sortpanel p{margin:0 0 10px;font-size:14px;color:var(--muted);line-height:1.55}
+  .sortpanel p b{color:var(--text)}
+  .sortpanel .row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+  .sortpanel .status{font-size:13.5px;font-weight:600;margin-top:10px;min-height:18px}
+  .sortpanel .status:empty{margin-top:0;min-height:0}
+
+  /* Setup panel (selects target + duplicate window) */
+  .setup{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:0 0 14px;display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;text-align:left}
+  .setup .field{display:flex;flex-direction:column;gap:5px}
+  .setup label{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .setup .row{display:flex;align-items:center;gap:8px;font-size:14px}
+  .setup input[type="number"]{font:inherit;font-weight:700;width:84px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface3);color:var(--text);min-height:40px}
+  .setup select{font:inherit;font-weight:600;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface3);color:var(--text);min-height:40px}
+  .setup .hint{font-size:12.5px;color:var(--muted);max-width:300px;line-height:1.45}
+
+  /* Contact sheet */
+  .contactbar{border-radius:14px;padding:13px 16px;font-size:14.5px;font-weight:600;margin:0 0 14px;background:var(--surface);border:1px solid var(--line)}
+  .contactbar.warn{background:#fff6da;border-color:#dfb93c}
+  @media(prefers-color-scheme:dark){.contactbar.warn{background:#2e270e;border-color:#8a6d1f}}
+  .contactbar b{font-family:"JetBrains Mono",monospace}
+  .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px}
+  @media(max-width:520px){.cgrid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
+  .ccard{background:var(--surface);border:2px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+  .ccard.sel{border-color:var(--select)}
+  .ccard img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--surface2)}
+  .ccard .cmeta{padding:8px 10px 10px;display:flex;flex-direction:column;gap:5px}
+  .ccard .crank{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:13px}
+  .ccard .cname{font-size:12px;font-weight:600;line-height:1.3;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .ccard label{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13.5px;cursor:pointer;margin-top:2px}
+  .ccard input[type="checkbox"]{width:21px;height:21px;accent-color:var(--select);cursor:pointer;flex:0 0 auto}
+  .ccard .cgroup{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+  .ccard.sel .cgroup{color:var(--select)}
+  .cdivider{grid-column:1/-1;display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin:6px 0 0}
+  .cdivider::before,.cdivider::after{content:"";flex:1;border-top:2px dashed var(--line)}
+  .extras{margin-top:22px}
+  .extras h3{font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:0 0 9px;font-weight:800}
+  .extras p{font-size:13.5px;color:var(--muted);margin:0 0 9px;line-height:1.5}
+  /* Contact sheet sections (collapsible) */
+  .csection{border:1px solid var(--line);background:var(--surface);border-radius:16px;padding:14px 14px 12px;margin:0 0 14px}
+  .csection-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .csection-head h3{margin:0;font-size:16px;font-weight:800}
+  .csection-head .ccount{font-family:"JetBrains Mono",monospace;font-size:12.5px;font-weight:700;background:var(--surface2);border-radius:999px;padding:4px 10px}
+  .csection-head .cnote{font-size:13px;color:var(--muted);width:100%;margin:0;line-height:1.45}
+  .csection .showbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  .csection .showbar .showing{font-size:13px;color:var(--muted);font-weight:600}
+  .csection .empty-note{color:var(--muted);font-size:13.5px;padding:6px 2px 10px}
+  .ccard .cbadge{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+  /* Success screen */
+  .success-hero{text-align:center;padding:10px 0 4px}
+  .success-hero .tick{width:58px;height:58px;border-radius:50%;background:var(--select);color:#fff;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;margin:0 auto 12px}
+  .success-hero h2{font-size:clamp(24px,4.5vw,34px);letter-spacing:-.025em;margin:0 0 6px;font-weight:800}
+  .success-hero p{color:var(--muted);font-size:15px;margin:0 auto;max-width:620px;line-height:1.55}
+  .statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:18px 0}
+  .statcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center}
+  .statcard .num{font-family:"JetBrains Mono",monospace;font-size:28px;font-weight:700;line-height:1}
+  .statcard .lbl{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:6px}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 14px;text-align:left}
+  .panel h3{margin:0 0 6px;font-size:17px}
+  .panel p.intro{margin:0 0 12px;font-size:14px;color:var(--muted);line-height:1.55}
+  .reasonrow{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+  .reasonrow:first-of-type{border-top:0}
+  .reasonrow .rlabel{flex:1;min-width:0;font-size:14.5px;font-weight:600;line-height:1.35}
+  .reasonrow .rlabel small{display:block;font-weight:500;color:var(--muted);font-size:12.5px;margin-top:1px}
+  .reasonrow .rcount{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:17px;min-width:44px;text-align:right}
+  .reasonrow .rpct{font-size:12.5px;color:var(--muted);min-width:52px;text-align:right}
+  .barwrap{height:8px;background:var(--surface2);border-radius:999px;overflow:hidden;margin:4px 0 2px}
+  .barwrap i{display:block;height:100%;background:var(--rejects);border-radius:999px}
+  .warnbox{background:#fff6da;border:1px solid #dfb93c;border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.55;margin:0 0 14px;text-align:left}
+  @media(prefers-color-scheme:dark){.warnbox{background:#2e270e;border-color:#8a6d1f}}
+  .warnbox b{font-weight:800}
+  .warnbox ul{margin:8px 0 0;padding-left:18px}
+  .warnbox li{margin:3px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Non-Chromium / no folder-write support notice -->
+  <div class="browsernotice" id="browserNotice" role="alert">
+    <b>This browser can't sort files into real folders.</b> Sorting your ranked files directly into <b>Selects</b>, <b>Rejects</b> and <b>Others</b> folders on your computer needs Chrome, Edge, or another Chromium-based browser. You can still rank everything here as normal — at the end you'll be offered a ZIP download with the sorted folders inside instead. Nothing is uploaded either way.
+  </div>
+
+  <!-- Stats / progress -->
+  <div class="statsbar" id="statsbar">
+    <span class="pill"><b id="statTotal">0</b>&nbsp;images</span>
+    <span class="pill dim" id="statPlaced">0 placed</span>
+    <span class="pill" id="statTarget">Top 20 = Selects</span>
+    <span class="pill dim" id="statPicks">0 picks</span>
+    <span class="pill dim hidden" id="statSkipped"></span>
+    <span class="spacer"></span>
+    <button class="btn small ghost" id="btnUndoTop" type="button">↩ Undo</button>
+    <button class="btn small ghost" id="btnRestartTop" type="button">Restart ranking</button>
+    <button class="btn small" id="btnNewTop" type="button">New folder</button>
+  </div>
+  <div class="progress" id="progress"><i id="progressFill"></i></div>
+
+  <!-- UN-PREVIEWABLE FILES: optional conversion -->
+  <div class="fallbackbar" id="fallbackBar" role="alert">
+    <h3 id="fallbackTitle">Some files couldn't be previewed</h3>
+    <p id="fallbackText"></p>
+    <p class="warn">Conversion is optional, and it is slow. Instead of reading a ready-made preview, it has to decode the image data left inside each file, so plan on several seconds per file at best — and a minute or more each for large files. A batch can take a long while, and this tab may feel sluggish until it finishes. Converted previews are a plain rendering, so colours and contrast can look flatter than your camera's own JPEGs. Adding converted files also restarts the ranking from the beginning. Everything happens on this device — nothing is uploaded.</p>
+    <div class="row">
+      <button class="btn primary small" id="btnConvert" type="button">Convert them for preview</button>
+      <button class="btn ghost small" id="btnSkipConvert" type="button">Not now — rank without them</button>
+      <span class="status" id="fallbackStatus"></span>
+    </div>
+    <p class="note hidden" id="fallbackNote"></p>
+  </div>
+
+  <!-- EMPTY STATE -->
+  <section id="viewEmpty">
+    <div class="setup" aria-label="Ranking settings">
+      <div class="field">
+        <label for="inputTarget">Selects target</label>
+        <div class="row"><input type="number" id="inputTarget" value="20" min="1" max="9999" step="1"> <span>photos wanted as Selects</span></div>
+      </div>
+      <div class="field">
+        <label for="inputWindow">Same-angle grouping</label>
+        <div class="row"><span>Group shots taken within</span>
+          <select id="inputWindow">
+            <option value="30">30 seconds</option>
+            <option value="60" selected>1 minute</option>
+            <option value="120">2 minutes</option>
+            <option value="300">5 minutes</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint">Set these before you load a folder. The top photos in your final ranking — up to the target — become Selects; the rest go to Others, and anything you reject goes to Rejects.</p>
+    </div>
+    <div class="drop" id="dropzone">
+      <div style="font-size:34px" aria-hidden="true">🖼️</div>
+      <h1>Rank your pictures,<br>one face-off at a time.</h1>
+      <p class="lede">Point this at a folder on your computer. You'll be shown two pictures at a time — click the one you prefer — and it keeps going until every picture is ranked from top to bottom.</p>
+      <div class="actions">
+        <button class="btn primary" id="btnFolder" type="button">📁 &nbsp;Choose a folder</button>
+        <button class="btn" id="btnFiles" type="button">Choose individual images</button>
+      </div>
+      <p class="local">Or drag &amp; drop a folder anywhere on this box.<br>Images are read locally in your browser — nothing is uploaded anywhere.</p>
+      <p class="loadstatus hidden" id="loadStatus" role="status"></p>
+      <div class="error" id="loadError" role="alert"></div>
+    </div>
+    <div class="steps">
+      <div class="step"><div class="n">STEP 1</div><h3>Set your Selects target, then pick a folder</h3><p>Choose how many Selects you want at the top of this page (20, say). Any folder of JPG, PNG, WebP, GIF or SVG images — camera RAW files too (CR2, CR3, NEF, ARW, DNG, RAF and more). For RAW, the full-size JPEG preview inside the file is what you rank, under the RAW filename. If a file has no embedded preview, you'll be told how many were left out and offered an optional conversion to include them — it's slow, so it's never done without asking. Subfolders are included. Works best with 5–100 pictures.</p></div>
+      <div class="step"><div class="n">STEP 2</div><h3>Cull duplicates first, then rank</h3><p>First, shots of the same angle or moment — grouped by EXIF capture time within the window you set, checked against how the photos actually look — are culled in quick head-to-head batches, so only the best of each angle goes forward. A photo grouped by mistake can be pulled out with its “This is not a duplicate” button. Then each remaining picture is placed in the main ranking using smart head-to-heads — about <span class="mono">log₂</span> picks per picture, not every possible pair. The Reject button under either picture takes it straight out of the running and into Rejects. Every photo is also checked on this device for closed eyes, soft focus and exposure problems, flagged in plain words under the photo — a warning only, never an automatic reject.</p></div>
+      <div class="step"><div class="n">STEP 3</div><h3>Check the contact sheet, then sort</h3><p>Before anything is moved, you review a contact sheet in ranked order: Selects stay open at the top, Others and Rejects are collapsed — expand either and use Show more to see further rows. Tick or untick any photo to adjust the set — drop below the target and you'll be prompted to pull more in from Others. Only when you confirm do the files get sorted into Selects / Rejects / Others folders, and afterwards a success screen shows the counts per group and a breakdown of why photos were rejected (closed eyes, focus, exposure, duplicates of the same angle, and manual rejects). The same statistics are in the text / CSV downloads.</p></div>
+    </div>
+  </section>
+
+  <!-- DUEL STATE -->
+  <section id="viewDuel" class="hidden">
+    <div class="duel-head">
+      <h2>Which do you prefer?</h2>
+      <p id="duelSub">Placing <b id="duelCurrentName"></b> into the ranking</p>
+    </div>
+    <div class="arena">
+      <div class="side">
+        <button class="pick" id="pickLeft" type="button" aria-label="Choose left picture">
+          <span class="imgwrap"><img id="imgLeft" alt=""></span>
+          <span class="meta"><span class="tag" id="tagLeft">Challenger</span><span class="name" id="nameLeft"></span></span>
+        </button>
+        <div class="qbox" id="qLeft" aria-live="polite"></div>
+        <button class="btn reject" id="btnRejectLeft" type="button">✕ Reject this photo</button>
+      </div>
+      <div class="side">
+        <button class="pick pivot" id="pickRight" type="button" aria-label="Choose right picture">
+          <span class="imgwrap"><img id="imgRight" alt=""></span>
+          <span class="meta"><span class="tag" id="tagRight">Currently ranked</span><span class="name" id="nameRight"></span></span>
+        </button>
+        <div class="qbox" id="qRight" aria-live="polite"></div>
+        <button class="btn reject" id="btnRejectRight" type="button">✕ Reject this photo</button>
+      </div>
+      <div class="vs" aria-hidden="true">VS</div>
+    </div>
+    <div class="duel-actions">
+      <button class="btn" id="btnTie" type="button">It's a tie</button>
+      <button class="btn ghost" id="btnUndo" type="button">↩ Undo last pick</button>
+    </div>
+    <p class="keys">Keyboard: <kbd>←</kbd> left &nbsp;·&nbsp; <kbd>→</kbd> right &nbsp;·&nbsp; <kbd>T</kbd> tie &nbsp;·&nbsp; <kbd>U</kbd> undo &nbsp;·&nbsp; or use the Reject button under a photo to take it out of the running entirely</p>
+
+    <div class="sofar">
+      <h3>Ranked so far — best first</h3>
+      <div class="strip" id="strip"></div>
+    </div>
+  </section>
+
+  <!-- DUPLICATE BATCH STATE (stage 1) -->
+  <section id="viewDupe" class="hidden">
+    <div class="duel-head">
+      <h2>Same angle — pick the best one</h2>
+      <p id="dupeSub"></p>
+    </div>
+    <div class="arena">
+      <div class="side">
+        <button class="pick" id="dupePickLeft" type="button" aria-label="Choose left picture">
+          <span class="imgwrap"><img id="dupeImgLeft" alt=""></span>
+          <span class="meta"><span class="tag" id="dupeTagLeft">Challenger</span><span class="name" id="dupeNameLeft"></span></span>
+        </button>
+        <div class="qbox" id="dupeQLeft" aria-live="polite"></div>
+        <button class="btn" id="btnNotDupeLeft" type="button">This is not a duplicate</button>
+      </div>
+      <div class="side">
+        <button class="pick pivot" id="dupePickRight" type="button" aria-label="Choose right picture">
+          <span class="imgwrap"><img id="dupeImgRight" alt=""></span>
+          <span class="meta"><span class="tag" id="dupeTagRight">Best of batch so far</span><span class="name" id="dupeNameRight"></span></span>
+        </button>
+        <div class="qbox" id="dupeQRight" aria-live="polite"></div>
+        <button class="btn" id="btnNotDupeRight" type="button">This is not a duplicate</button>
+      </div>
+      <div class="vs" aria-hidden="true">VS</div>
+    </div>
+    <div class="duel-actions">
+      <button class="btn" id="btnDupeTie" type="button">It's a tie</button>
+      <button class="btn ghost" id="btnDupeUndo" type="button">↩ Undo last pick</button>
+    </div>
+    <p class="keys">Keyboard: <kbd>←</kbd> left &nbsp;·&nbsp; <kbd>→</kbd> right &nbsp;·&nbsp; <kbd>T</kbd> tie &nbsp;·&nbsp; <kbd>U</kbd> undo</p>
+    <p style="text-align:center;color:var(--muted);font-size:13px;margin:10px auto 0;max-width:640px">These photos were grouped as the same angle or moment. Only the winner of each batch goes through to the main ranking — the rest are set aside as duplicates (they end up in Others). If a photo was grouped by mistake, use its “This is not a duplicate” button to put it back as its own photo in the main ranking.</p>
+
+    <div class="sofar">
+      <h3>This batch — best first</h3>
+      <div class="strip" id="dupeStrip"></div>
+    </div>
+  </section>
+
+  <!-- CONTACT SHEET STATE (review before sorting) -->
+  <section id="viewContact" class="hidden">
+    <div class="results-head">
+      <div>
+        <h2>Contact sheet — check your Selects</h2>
+        <p id="contactSub"></p>
+      </div>
+    </div>
+    <div class="contactbar" id="contactBar" role="status"></div>
+    <div id="contactSections">
+      <section class="csection" id="sectionSelects" aria-label="Selects">
+        <div class="csection-head">
+          <h3 style="color:var(--select)">Selects</h3><span class="ccount" id="countSelects">0</span>
+          <span class="spacer"></span>
+        </div>
+        <div class="cgrid" id="gridSelects"></div>
+        <div class="showbar" id="showbarSelects"></div>
+      </section>
+      <section class="csection" id="sectionOthers" aria-label="Others">
+        <div class="csection-head">
+          <h3 style="color:var(--others)">Others</h3><span class="ccount" id="countOthers">0</span>
+          <span class="spacer"></span>
+          <button class="btn small" type="button" id="toggleOthers" aria-expanded="false" aria-controls="bodyOthers">Expand ▾</button>
+          <p class="cnote">Ranked below your Selects, plus any duplicate shots set aside in the duplicate cull. Collapsed by default — expand to pull more into Selects.</p>
+        </div>
+        <div id="bodyOthers" class="hidden">
+          <div class="cgrid" id="gridOthers"></div>
+          <div class="showbar" id="showbarOthers"></div>
+        </div>
+      </section>
+      <section class="csection" id="sectionRejects" aria-label="Rejects">
+        <div class="csection-head">
+          <h3 style="color:var(--rejects)">Rejects</h3><span class="ccount" id="countRejects">0</span>
+          <span class="spacer"></span>
+          <button class="btn small" type="button" id="toggleRejects" aria-expanded="false" aria-controls="bodyRejects">Expand ▾</button>
+          <p class="cnote">Photos you took out of the running with the Reject button. Collapsed by default.</p>
+        </div>
+        <div id="bodyRejects" class="hidden">
+          <div class="cgrid" id="gridRejects"></div>
+          <div class="showbar" id="showbarRejects"></div>
+        </div>
+      </section>
+    </div>
+    <div class="extras hidden" id="contactExtras"></div>
+    <div class="exportbar">
+      <button class="btn primary" id="btnConfirmSelects" type="button">Confirm Selects — continue to sorting &amp; export</button>
+      <button class="btn ghost" id="btnContactRerank" type="button">Start the ranking over</button>
+    </div>
+    <p style="color:var(--muted);font-size:13px;margin:10px 0 0">Nothing has been moved yet. Files are only sorted into folders after you confirm here and use the sort panel on the next screen.</p>
+  </section>
+
+  <!-- RESULTS STATE -->
+  <section id="viewResults" class="hidden">
+    <div class="results-head">
+      <div>
+        <h2>Your ranking</h2>
+        <p id="resultsSub"></p>
+      </div>
+      <span class="spacer"></span>
+      <div class="toggle" role="group" aria-label="Result view">
+        <button type="button" id="toggleList" class="on">List</button>
+        <button type="button" id="toggleTiers">Group board</button>
+      </div>
+    </div>
+    <ol class="rlist" id="rlist"></ol>
+    <div class="tierboard hidden" id="tierboard"></div>
+    <div class="exportbar">
+      <button class="btn primary" id="btnTxt" type="button">Download ranking (.txt)</button>
+      <button class="btn" id="btnCsv" type="button">Download (.csv)</button>
+      <button class="btn" id="btnCopy" type="button">Copy list</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="btnAgain" type="button">Rank again (reshuffled)</button>
+      <button class="btn ghost" id="btnNew2" type="button">Load a new folder</button>
+    </div>
+    <p id="copyMsg" style="color:var(--muted);font-size:13px;min-height:18px;margin:10px 0 0"></p>
+
+    <!-- SORT INTO FOLDERS -->
+    <div class="sortpanel" id="sortPanel">
+      <h3>Sort the files into folders</h3>
+      <p id="sortDesc"></p>
+      <div class="row">
+        <button class="btn primary" id="btnSortFolders" type="button">Sort into Selects / Rejects / Others folders</button>
+        <button class="btn" id="btnZip" type="button">Download ZIP with sorted folders</button>
+      </div>
+      <p class="status" id="sortStatus" role="status"></p>
+    </div>
+  </section>
+
+  <!-- SUCCESS STATE -->
+  <section id="viewSuccess" class="hidden">
+    <div class="success-hero">
+      <div class="tick" aria-hidden="true">✓</div>
+      <h2 id="successTitle">All sorted</h2>
+      <p id="successSub"></p>
+    </div>
+    <div class="statgrid" id="successStats"></div>
+    <div class="panel" id="rejectPanel">
+      <h3>Why photos were rejected — summary for this folder</h3>
+      <p class="intro">This is a summary of why a bunch of photos in this folder ended up rejected, based on the quality flags already computed for each photo on this device (closed eyes, focus and exposure). Flags are warnings only — a photo can have more than one flag, so the counts below can add up to more than the number of Rejects. Photos with no flag were rejected manually, with no detected issue.</p>
+      <div id="rejectReasons"></div>
+    </div>
+    <div id="dupeWarning"></div>
+    <div class="panel">
+      <h3>Duplicate / same-angle summary</h3>
+      <p class="intro" id="dupeSummaryText"></p>
+      <div id="dupeAngleList"></div>
+    </div>
+    <div class="exportbar">
+      <button class="btn primary" id="btnSuccessNew" type="button">Load a new folder</button>
+      <button class="btn" id="btnSuccessTxt" type="button">Download ranking (.txt)</button>
+      <button class="btn" id="btnSuccessCsv" type="button">Download (.csv)</button>
+      <button class="btn ghost" id="btnSuccessBack" type="button">Back to ranking &amp; sorting</button>
+    </div>
+    <p style="color:var(--muted);font-size:13px;margin:10px 0 0">The .txt and .csv downloads include these same statistics — group counts, reject reasons and the duplicate / same-angle breakdown.</p>
+  </section>
+
+</div>
+
+<input type="file" id="inputFolder" webkitdirectory directory multiple class="hidden" aria-hidden="true">
+<input type="file" id="inputFiles" accept="image/*,.cr2,.cr3,.nef,.nrw,.arw,.srf,.sr2,.dng,.raf,.orf,.rw2,.pef,.srw,.x3f,.iiq,.3fr,.fff,.erf,.mef,.mrw,.kdc,.dcr,.rwl" multiple class="hidden" aria-hidden="true">
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var IMG_EXT = /\.(jpe?g|png|gif|webp|bmp|svg|avif|ico)$/i;
+  var RAW_EXT = /\.(cr2|cr3|nef|nrw|arw|srf|sr2|dng|raf|orf|rw2|pef|srw|x3f|iiq|3fr|fff|erf|mef|mrw|kdc|dcr|rwl)$/i;
+  function isImageFile(f){
+    if(!f) return false;
+    if(f.type && f.type.indexOf("image/")===0) return true;
+    return IMG_EXT.test(f.name||"");
+  }
+  function isRawFile(f){
+    return !!(f && RAW_EXT.test(f.name||""));
+  }
+
+  /* ---------- RAW embedded-JPEG preview extraction ----------
+     Browsers can't decode RAW files, but nearly every RAW file embeds one
+     or more JPEGs (a thumbnail and usually a full-size preview). Walk the
+     JPEG marker stream to find each embedded JPEG's exact extent, then use
+     the largest decodable one as the picture for that RAW file. */
+  function jpegInfo(u8, start){
+    var n = u8.length, p = start + 2, w = 0, h = 0, guard = 0;
+    while(p < n - 1 && guard++ < 200000){
+      if(u8[p] !== 0xFF) return null;
+      var m = u8[p+1];
+      while(m === 0xFF && p < n - 2){ p++; m = u8[p+1]; }
+      if(m === 0xD9) return { end: p + 2, w: w, h: h };
+      if(m === 0xDA){ // start of scan: entropy data runs to the EOI marker
+        if(p + 3 >= n) return null;
+        var sl = (u8[p+2] << 8) | u8[p+3];
+        if(sl < 2) return null;
+        p += 2 + sl;
+        while(p < n - 1){
+          if(u8[p] === 0xFF){
+            var m2 = u8[p+1];
+            if(m2 === 0x00 || (m2 >= 0xD0 && m2 <= 0xD7)){ p += 2; continue; } // stuffed byte / restart marker
+            if(m2 === 0xD9) return { end: p + 2, w: w, h: h };
+            break; // unexpected marker — resume the marker walk here
+          }
+          p++;
+        }
+        continue;
+      }
+      if(m === 0x01 || (m >= 0xD0 && m <= 0xD8)){ p += 2; continue; } // standalone markers, no length field
+      if(p + 3 >= n) return null;
+      var len = (u8[p+2] << 8) | u8[p+3];
+      if(len < 2) return null;
+      if(m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC){
+        if(p + 8 < n){ h = (u8[p+5] << 8) | u8[p+6]; w = (u8[p+7] << 8) | u8[p+8]; }
+      }
+      p += 2 + len;
+    }
+    return null;
+  }
+  function findJpegs(buf){
+    var u8 = new Uint8Array(buf), out = [], n = u8.length;
+    for(var i = 0; i < n - 3; i++){
+      if(u8[i] === 0xFF && u8[i+1] === 0xD8 && u8[i+2] === 0xFF){
+        var info = jpegInfo(u8, i);
+        if(info && info.end - i > 200){ out.push({ off: i, len: info.end - i, w: info.w, h: info.h }); i = info.end - 1; }
+      }
+    }
+    return out;
+  }
+  function loadImageEl(url){
+    return new Promise(function(res, rej){
+      var im = new Image();
+      im.onload = function(){ res(im); };
+      im.onerror = function(){ rej(new Error("decode failed")); };
+      im.src = url;
+    });
+  }
+  async function extractRawUrl(file){
+    var buf = await file.arrayBuffer();
+    var cands = findJpegs(buf);
+    if(!cands.length) return null;
+    cands.sort(function(a, b){
+      var d = (b.w * b.h) - (a.w * a.h);
+      return d !== 0 ? d : b.len - a.len;
+    });
+    for(var i = 0; i < cands.length && i < 4; i++){
+      var c = cands[i];
+      var url = URL.createObjectURL(new Blob([buf.slice(c.off, c.off + c.len)], { type: "image/jpeg" }));
+      try{
+        var im = await loadImageEl(url);
+        if(im.naturalWidth > 0) return url;
+      }catch(e){ /* try the next candidate */ }
+      URL.revokeObjectURL(url);
+    }
+    return null;
+  }
+  /* ---------- Optional conversion for files with no embedded JPEG ----------
+     Second-chance decoding for the files the fast path skipped (mainly
+     converted DNGs): a looser JPEG scan, a JPEG stored as a TIFF strip, and
+     an uncompressed / PackBits RGB preview stored as TIFF strips, rendered
+     to a canvas. This only runs when the user opts in from the notice. */
+  function packBitsDecode(u8, start, len, expected){
+    var out = new Uint8Array(expected), o = 0, i = start, end = Math.min(start + len, u8.length);
+    while(i < end && o < expected){
+      var b = u8[i++];
+      if(b <= 127){ var c = b + 1; while(c-- > 0 && i < end && o < expected) out[o++] = u8[i++]; }
+      else if(b >= 129){ var c2 = 257 - b, v = i < end ? u8[i++] : 0; while(c2-- > 0 && o < expected) out[o++] = v; }
+    }
+    return out;
+  }
+  function tiffIfds(u8){
+    if(u8.length < 8) return null;
+    var le;
+    if(u8[0]===0x49 && u8[1]===0x49) le = true;
+    else if(u8[0]===0x4D && u8[1]===0x4D) le = false;
+    else return null;
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    if(dv.getUint16(2, le) !== 42) return null;
+    function u16(o){ return dv.getUint16(o, le); }
+    function u32(o){ return dv.getUint32(o, le); }
+    var TSZ = {1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,10:8,11:4,12:8};
+    function readIfd(off, out, depth){
+      if(off <= 0 || off + 2 > u8.length || depth > 4) return 0;
+      var count = u16(off), tags = {}, p = off + 2;
+      for(var i=0;i<count;i++){
+        var e = p + i*12; if(e + 12 > u8.length) break;
+        var tag = u16(e), type = u16(e+2), num = u32(e+4), sz = (TSZ[type]||1) * num;
+        var vo = sz <= 4 ? e + 8 : u32(e+8);
+        var vals = [];
+        for(var j=0;j<num;j++){
+          if(type===3){ if(vo + j*2 + 1 < u8.length) vals.push(u16(vo + j*2)); }
+          else if(type===4){ if(vo + j*4 + 3 < u8.length) vals.push(u32(vo + j*4)); }
+          else if(type===1 || type===6 || type===7){ if(vo + j < u8.length) vals.push(u8[vo + j]); }
+          else if(type===9){ if(vo + j*4 + 3 < u8.length) vals.push(dv.getInt32(vo + j*4, le)); }
+          else if(type===8){ if(vo + j*2 + 1 < u8.length) vals.push(dv.getInt16(vo + j*2, le)); }
+          else break;
+        }
+        tags[tag] = vals;
+      }
+      out.push(tags);
+      var sub = tags[0x014A] || [];
+      sub.forEach(function(so){ readIfd(so, out, depth + 1); });
+      return u32(p + count*12);
+    }
+    var ifds = [], off = u32(4), guard = 0;
+    while(off && guard++ < 32){ off = readIfd(off, ifds, 0); }
+    return ifds;
+  }
+  async function tiffPreviewUrl(u8){
+    var ifds = tiffIfds(u8);
+    if(!ifds) return null;
+    var cands = [];
+    ifds.forEach(function(t){
+      var w = (t[0x0100]||[])[0]||0, h = (t[0x0101]||[])[0]||0;
+      if(w > 0 && h > 0 && t[0x0111] && t[0x0112]) cands.push({ t:t, w:w, h:h });
+    });
+    cands.sort(function(a,b){ return (b.w*b.h) - (a.w*a.h); });
+    for(var ci=0; ci<cands.length; ci++){
+      var c = cands[ci], t = c.t;
+      var comp = (t[0x0103]||[1])[0];
+      var offsets = t[0x0111], counts = t[0x0112];
+      try{
+        // JPEG stored as TIFF strip(s) (compression 6/7)
+        if((comp===6 || comp===7) && offsets.length===1){
+          var jb = new Blob([u8.subarray(offsets[0], offsets[0]+counts[0])], {type:"image/jpeg"});
+          if(jb.size > 200){
+            var ju = URL.createObjectURL(jb);
+            try{ var jim = await loadImageEl(ju); if(jim.naturalWidth > 0) return ju; }catch(e){}
+            URL.revokeObjectURL(ju);
+          }
+          continue;
+        }
+        // Uncompressed or PackBits RGB / greyscale preview
+        if(comp!==1 && comp!==32773) continue;
+        var spp = (t[0x0115]||[3])[0];
+        var bps = t[0x0102] || [8];
+        if(spp < 1 || spp > 4) continue;
+        if(!bps.every(function(b){ return b===8; })) continue;
+        if(((t[0x011C]||[1])[0]) !== 1) continue; // chunky only
+        var rps = (t[0x0116]||[c.h])[0] || c.h;
+        var step = Math.max(1, Math.ceil(Math.max(c.w, c.h) / 1600));
+        var ow = Math.ceil(c.w/step), oh = Math.ceil(c.h/step);
+        var canvas = document.createElement("canvas"); canvas.width = ow; canvas.height = oh;
+        var ctx = canvas.getContext("2d");
+        var img = ctx.createImageData(ow, oh), d = img.data;
+        var stripCache = {};
+        function srcByte(stripIdx, within){
+          if(!(stripIdx in stripCache)){
+            var so = offsets[stripIdx], sc = counts[stripIdx];
+            stripCache[stripIdx] = comp===32773 ? packBitsDecode(u8, so, sc, rps*c.w*spp) : u8.subarray(so, so+sc);
+          }
+          var s = stripCache[stripIdx];
+          return within < s.length ? s[within] : 0;
+        }
+        for(var y=0; y<oh; y++){
+          var sy = y*step, sIdx = Math.floor(sy/rps), rowOff = (sy - sIdx*rps) * c.w * spp;
+          for(var x=0; x<ow; x++){
+            var base = rowOff + (x*step)*spp, o4 = (y*ow + x)*4;
+            if(spp >= 3){ d[o4] = srcByte(sIdx, base); d[o4+1] = srcByte(sIdx, base+1); d[o4+2] = srcByte(sIdx, base+2); }
+            else { var g = srcByte(sIdx, base); d[o4] = g; d[o4+1] = g; d[o4+2] = g; }
+            d[o4+3] = 255;
+          }
+          if(Object.keys(stripCache).length > 2) stripCache = {};
+        }
+        ctx.putImageData(img, 0, 0);
+        var blob = await new Promise(function(res){ canvas.toBlob(res, "image/jpeg", 0.88); });
+        if(blob) return URL.createObjectURL(blob);
+      }catch(e){ /* try the next IFD */ }
+    }
+    return null;
+  }
+  async function convertRawUrl(file){
+    var buf = await file.arrayBuffer();
+    var u8 = new Uint8Array(buf);
+    // Loose pass: try decoding from every JPEG SOI the strict walk may have missed
+    var tried = 0;
+    for(var i=0; i<u8.length-1 && tried<10; i++){
+      if(u8[i]===0xFF && u8[i+1]===0xD8){
+        tried++;
+        var url = URL.createObjectURL(new Blob([buf.slice(i)], {type:"image/jpeg"}));
+        try{ var im = await loadImageEl(url); if(im.naturalWidth >= 200 && im.naturalHeight >= 200) return url; }catch(e){}
+        URL.revokeObjectURL(url);
+      }
+    }
+    return await tiffPreviewUrl(u8);
+  }
+  function shuffle(arr){
+    for(var i=arr.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=arr[i]; arr[i]=arr[j]; arr[j]=t; }
+    return arr;
+  }
+  function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+
+  /* ---------- State ---------- */
+  var items = [];        // {id,name,path,url}
+  var order = [];        // shuffled items
+  var ranked = [];       // sorted best-first
+  var rejected = [];     // photos taken out of the running with the Reject button
+  var queueIndex = 0;    // next in order[] to place
+  var current = null;    // item being placed
+  var pivot = null;
+  var low = 0, high = 0, mid = 0;
+  var picks = 0;
+  var totalEstimated = 0;
+  var history = [];
+  var finished = false;
+  var skippedRaw = 0;
+  var loadToken = 0;
+  var failedRaws = [];       // [{file, path}] RAW files with no usable embedded preview
+  var fallbackDismissed = false;
+  var fallbackBusy = false;
+  var fallbackAttempted = false;
+  var fallbackNote = "";
+  var sourceDirHandle = null;   // folder picked via showDirectoryPicker, if any
+  var sourceDirName = "";
+  var sortBusy = false;
+  var FS_SUPPORTED = typeof window.showDirectoryPicker === "function";
+
+  /* Selects target + duplicate culling state */
+  var selectsTarget = 20;
+  var dupeWindowSec = 60;
+  var stage = "idle";            // "idle" | "dupe" | "main" | "contact" | "done"
+  var pool = [];                 // photos that go forward to the main ranking
+  var dupeBatches = [];          // [[item,...], ...] groups of size >= 2
+  var ungroupedItems = [];       // photos in no duplicate batch
+  var dupeIdx = 0;
+  var dupeCur = [], dupeRanked = [], dupeQ = 0;
+  var dupeLow = 0, dupeHigh = 0, dupeMid = 0;
+  var dupeCurrent = null, dupePivot = null, dupeLeftItem = null, dupeRightItem = null;
+  var dupeWinners = [], dupeLosers = [], dupePulled = [];
+  var dupeHistory = [];
+  var selectSet = {};            // item.id -> true for photos chosen as Selects on the contact sheet
+  var contactConfirmed = false;
+  var CONTACT_PAGE = 8;          // ~ a couple of rows in the contact grid
+  var contactExpanded = { Others:false, Rejects:false };
+  var contactShow = { Selects:8, Others:8, Rejects:8 };
+  var dupeBatchRecords = [];     // [{index,winner,losers,size,time}]
+  var lastSort = null;           // {kind,moved,copied,failed,total,destName}
+
+  function readSettings(){
+    var t = parseInt($("inputTarget").value, 10);
+    selectsTarget = (isFinite(t) && t >= 1) ? Math.min(t, 9999) : 20;
+    var w = parseInt($("inputWindow").value, 10);
+    dupeWindowSec = (isFinite(w) && w > 0) ? w : 60;
+  }
+
+  /* ---------- Views ---------- */
+  function show(view){
+    $("viewEmpty").classList.toggle("hidden", view!=="empty");
+    $("viewDuel").classList.toggle("hidden", view!=="duel");
+    $("viewDupe").classList.toggle("hidden", view!=="dupe");
+    $("viewContact").classList.toggle("hidden", view!=="contact");
+    $("viewResults").classList.toggle("hidden", view!=="results");
+    var vs = $("viewSuccess"); if(vs) vs.classList.toggle("hidden", view!=="success");
+    var active = view!=="empty";
+    $("statsbar").classList.toggle("show", active);
+    $("progress").classList.toggle("show", active);
+    $("btnUndoTop").style.display = (view==="duel" || view==="dupe" || view==="results") ? "" : "none";
+  }
+  function showError(msg){
+    var e=$("loadError"); e.textContent=msg; e.classList.add("show");
+  }
+  function clearError(){ $("loadError").classList.remove("show"); }
+
+  function updateStats(){
+    $("statTotal").textContent = items.length;
+    $("statTarget").textContent = "Top " + selectsTarget + " = Selects";
+    var pct;
+    if(stage==="dupe"){
+      $("statPlaced").textContent = "Duplicate batch " + Math.min(dupeIdx+1, dupeBatches.length) + " of " + dupeBatches.length + " · " + dupeWinners.length + (dupeWinners.length===1 ? " winner" : " winners") + " through";
+      pct = dupeBatches.length ? Math.round(dupeIdx/dupeBatches.length*100) : 0;
+    } else {
+      var poolTotal = pool.length || items.length;
+      $("statPlaced").textContent = ranked.length + " of " + poolTotal + " placed" + (rejected.length ? " · " + rejected.length + " rejected" : "");
+      pct = totalEstimated>0 ? Math.min(100, Math.round(picks/totalEstimated*100)) : (finished?100:0);
+      if(finished) pct = 100;
+    }
+    $("statPicks").textContent = picks + " picks";
+    $("progressFill").style.width = pct + "%";
+    $("btnUndo").disabled = history.length===0;
+    $("btnDupeUndo").disabled = dupeHistory.length===0;
+    $("btnUndoTop").disabled = stage==="dupe" ? dupeHistory.length===0 : history.length===0;
+    var sk = $("statSkipped");
+    if(skippedRaw>0){
+      sk.textContent = skippedRaw + (skippedRaw===1 ? " RAW file" : " RAW files") + " skipped — no embedded preview";
+      sk.classList.remove("hidden");
+    } else {
+      sk.classList.add("hidden");
+    }
+    renderFallback();
+  }
+  function renderFallback(){
+    var bar = $("fallbackBar");
+    var n = failedRaws.length;
+    if(!n || fallbackDismissed){ bar.classList.remove("show"); return; }
+    bar.classList.add("show");
+    $("fallbackTitle").textContent = n + (n===1 ? " file couldn't" : " files couldn't") + " be previewed";
+    $("fallbackText").textContent = n + (n===1 ? " file has" : " files have") + " no embedded JPEG preview to display, so " + (n===1 ? "it was" : "they were") + " left out of the ranking: " +
+      failedRaws.slice(0,6).map(function(e){ return e.file.name; }).join(", ") + (n>6 ? " and " + (n-6) + " more" : "") +
+      ". You can convert " + (n===1 ? "it" : "them") + " here to build a preview and include " + (n===1 ? "it" : "them") + ", or carry on ranking without " + (n===1 ? "it" : "them") + ".";
+    var btn = $("btnConvert");
+    btn.textContent = "Convert " + (n===1 ? "it" : "all " + n) + " for preview";
+    btn.disabled = fallbackBusy || fallbackAttempted;
+    if(fallbackAttempted && !fallbackBusy) btn.textContent = "Conversion already tried";
+    $("btnSkipConvert").disabled = fallbackBusy;
+    $("btnSkipConvert").textContent = fallbackAttempted ? "Dismiss" : "Not now — rank without them";
+    var note = $("fallbackNote");
+    if(fallbackNote){ note.textContent = fallbackNote; note.classList.remove("hidden"); }
+    else { note.textContent = ""; note.classList.add("hidden"); }
+    if(!fallbackBusy) $("fallbackStatus").textContent = "";
+  }
+  function setLoadStatus(html){
+    var el = $("loadStatus");
+    if(html){ el.innerHTML = html; el.classList.remove("hidden"); }
+    else { el.innerHTML = ""; el.classList.add("hidden"); }
+    $("btnFolder").disabled = !!html;
+    $("btnFiles").disabled = !!html;
+  }
+
+  /* ---------- Loading ---------- */
+  async function setItems(files){
+    // files: [{file, path}]
+    clearError();
+    var token = ++loadToken;
+    var seen = {};
+    var list = [];
+    files.forEach(function(entry){
+      var f = entry.file || entry;
+      if(!isImageFile(f) && !isRawFile(f)) return;
+      var path = entry.path || f.webkitRelativePath || f.name;
+      var key = path + "|" + f.size + "|" + f.lastModified;
+      if(seen[key]) return; seen[key]=1;
+      list.push({ file:f, path:path, raw:isRawFile(f) });
+    });
+    if(list.length===0){ showError("No images found there. Pick a folder or files containing JPG, PNG, WebP, GIF, SVG or camera RAW pictures."); return; }
+    var rawTotal = list.filter(function(e){ return e.raw; }).length;
+    var built = [];
+    var skipped = 0;
+    var failedList = [];
+    var rawDone = 0;
+    fallbackDismissed = false; fallbackAttempted = false; fallbackNote = ""; failedRaws = [];
+    try{
+      for(var i=0;i<list.length;i++){
+        if(token!==loadToken) return; // a newer load superseded this one
+        var entry = list[i];
+        if(entry.raw){
+          setLoadStatus("Extracting the preview from RAW file <b>" + (rawDone+1) + " of " + rawTotal + "</b> — " + esc(entry.file.name) + "<br>RAW files are large, so this can take a moment.");
+          var url = null;
+          try{ url = await extractRawUrl(entry.file); }catch(e){ url = null; }
+          rawDone++;
+          if(!url){ skipped++; failedList.push({ file:entry.file, path:entry.path }); continue; }
+          built.push({ file:entry.file, path:entry.path, url:url, fileHandle:entry.fileHandle||null, parentHandle:entry.parentHandle||null });
+        } else {
+          built.push({ file:entry.file, path:entry.path, url:URL.createObjectURL(entry.file), fileHandle:entry.fileHandle||null, parentHandle:entry.parentHandle||null });
+        }
+      }
+    } finally {
+      if(token===loadToken) setLoadStatus(null);
+    }
+    if(token!==loadToken) return;
+    failedRaws = failedList;
+    skippedRaw = skipped;
+    if(built.length===0){
+      showError(rawTotal>0
+        ? "Found " + rawTotal + (rawTotal===1 ? " RAW file" : " RAW files") + ", but none of them had an embedded JPEG preview to display. Most cameras embed one — files from a converter that strips previews won't work. You can try converting them below."
+        : "No usable images found there.");
+      items = [];
+      renderFallback();
+      return;
+    }
+    if(built.length===1 && skipped===0){
+      showError("Only one image found — a ranking needs at least two. Pick a folder with more pictures.");
+      built.forEach(function(b){ try{ URL.revokeObjectURL(b.url); }catch(e){} });
+      failedRaws = []; skippedRaw = 0;
+      return;
+    }
+    // revoke old URLs
+    items.forEach(function(it){ try{ URL.revokeObjectURL(it.url); }catch(e){} });
+    items = built.map(function(entry,i){
+      return { id:i, name:entry.file.name, path:entry.path, url:entry.url, file:entry.file, fileHandle:entry.fileHandle||null, parentHandle:entry.parentHandle||null };
+    });
+    if(built.length===1){
+      // One usable picture plus un-previewable RAW files: hold here and let
+      // the conversion offer below decide whether a ranking can start.
+      showError("Only one usable picture so far — a ranking needs at least two. Convert at least one of the files below to get started.");
+      show("empty");
+      renderFallback();
+      return;
+    }
+    prepareCulling();
+  }
+
+  async function convertFallback(){
+    if(fallbackBusy || !failedRaws.length) return;
+    fallbackBusy = true; fallbackAttempted = true; fallbackNote = "";
+    renderFallback();
+    var remaining = [], converted = [];
+    var list = failedRaws.slice();
+    for(var i=0;i<list.length;i++){
+      $("fallbackStatus").textContent = "Converting " + (i+1) + " of " + list.length + " — " + list[i].file.name + "…";
+      await new Promise(function(r){ setTimeout(r, 30); }); // let the status paint between files
+      var url = null;
+      try{ url = await convertRawUrl(list[i].file); }catch(e){ url = null; }
+      if(url) converted.push({ file:list[i].file, path:list[i].path, url:url });
+      else remaining.push(list[i]);
+    }
+    fallbackBusy = false;
+    failedRaws = remaining;
+    skippedRaw = remaining.length;
+    if(converted.length){
+      var base = items.length;
+      converted.forEach(function(entry, j){
+        items.push({ id:base + j, name:entry.file.name, path:entry.path, url:entry.url, file:entry.file, fileHandle:null, parentHandle:null });
+      });
+      clearError();
+      if(items.length >= 2){
+        fallbackNote = "Converted " + converted.length + (converted.length===1 ? " file" : " files") + " — " + (converted.length===1 ? "it's" : "they're") + " in the ranking now, which restarts the culling from the beginning so " + (converted.length===1 ? "it" : "they") + " can be placed." +
+          (remaining.length ? " " + remaining.length + (remaining.length===1 ? " file" : " files") + " still couldn't be converted (see below)." : "");
+        prepareCulling();
+      } else {
+        fallbackNote = "Converted " + converted.length + (converted.length===1 ? " file" : " files") + ", but a ranking still needs at least two pictures.";
+        show("empty");
+      }
+    }
+    if(remaining.length && !converted.length){
+      fallbackNote = "None of them could be converted in this browser — what's left inside those files needs a full RAW decoder rather than a stored preview. Re-saving them in Adobe DNG Converter or Lightroom with a full-size JPEG preview, or exporting JPEG copies and ranking those, will work.";
+    } else if(remaining.length && converted.length){
+      fallbackNote += " The rest need a full RAW decoder — re-saving them in Adobe DNG Converter or Lightroom with a full-size JPEG preview, or exporting JPEG copies, will let them load here.";
+    }
+    updateStats();
+    renderFallback();
+  }
+
+  async function pickFolder(){
+    clearError();
+    if(window.showDirectoryPicker){
+      try{
+        var dir = await window.showDirectoryPicker();
+        sourceDirHandle = dir;
+        sourceDirName = dir.name || "";
+        var out = [];
+        await walkDir(dir, "", out);
+        setItems(out);
+      }catch(e){
+        if(e && e.name==="AbortError") return;
+        // fall through to legacy input
+        $("inputFolder").click();
+      }
+    } else {
+      $("inputFolder").click();
+    }
+  }
+  async function walkDir(handle, prefix, out){
+    for await (var entry of handle.values()){
+      if(entry.kind==="file"){
+        var f = await entry.getFile();
+        out.push({ file:f, path: prefix + entry.name, fileHandle:entry, parentHandle:handle });
+      } else if(entry.kind==="directory"){
+        await walkDir(entry, prefix + entry.name + "/", out);
+      }
+    }
+  }
+
+  // Drag & drop with folder traversal
+  function traverseEntry(entry, prefix, out, done){
+    if(entry.isFile){
+      entry.file(function(f){ out.push({file:f, path: prefix + entry.name}); done(); }, function(){ done(); });
+    } else if(entry.isDirectory){
+      var reader = entry.createReader();
+      var readBatch = function(){
+        reader.readEntries(function(entries){
+          if(!entries.length){ done(); return; }
+          var pending = entries.length;
+          entries.forEach(function(en){
+            traverseEntry(en, prefix + entry.name + "/", out, function(){ if(--pending===0) readBatch(); });
+          });
+        }, function(){ done(); });
+      };
+      readBatch();
+    } else done();
+  }
+  function handleDrop(dt){
+    var entries = [];
+    if(dt.items){
+      for(var i=0;i<dt.items.length;i++){
+        var en = dt.items[i].webkitGetAsEntry && dt.items[i].webkitGetAsEntry();
+        if(en) entries.push(en);
+      }
+    }
+    if(entries.length){
+      var out=[], pending=entries.length;
+      entries.forEach(function(en){
+        traverseEntry(en, "", out, function(){ if(--pending===0) setItems(out); });
+      });
+    } else if(dt.files && dt.files.length){
+      setItems(Array.prototype.slice.call(dt.files));
+    }
+  }
+
+  /* ---------- Duplicate detection: EXIF time + visual similarity ----------
+     All local. Capture time comes from the EXIF data already inside each
+     file (DateTimeOriginal, falling back to the file's modified time when a
+     file has no EXIF time). Visual similarity is a 64-bit difference hash
+     computed from the preview already loaded for ranking — nothing is
+     uploaded and no extra decoding is needed. */
+  function parseExifTime(u8){
+    var base = -1;
+    if(u8.length > 4){
+      if(((u8[0]===0x49 && u8[1]===0x49 && u8[2]===0x2A && u8[3]===0x00) ||
+          (u8[0]===0x4D && u8[1]===0x4D && u8[2]===0x00 && u8[3]===0x2A))) base = 0;
+      else if(u8[0]===0xFF && u8[1]===0xD8){
+        var p = 2;
+        while(p + 4 <= u8.length){
+          if(u8[p] !== 0xFF) break;
+          var m = u8[p+1];
+          if(m===0xDA || m===0xD9) break;
+          var len = (u8[p+2]<<8) | u8[p+3];
+          if(len < 2) break;
+          if(m===0xE1 && p+10<=u8.length && u8[p+4]===0x45 && u8[p+5]===0x78 && u8[p+6]===0x69 && u8[p+7]===0x66 && u8[p+8]===0 && u8[p+9]===0){ base = p + 10; break; }
+          p += 2 + len;
+        }
+      }
+    }
+    if(base < 0 || base + 8 > u8.length) return null;
+    var le;
+    if(u8[base]===0x49 && u8[base+1]===0x49) le = true;
+    else if(u8[base]===0x4D && u8[base+1]===0x4D) le = false;
+    else return null;
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    function U16(o){ return dv.getUint16(base+o, le); }
+    function U32(o){ return dv.getUint32(base+o, le); }
+    if(U16(2) !== 42) return null;
+    var TSZ = {1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,10:8,11:4,12:8};
+    function entriesAt(off){
+      var out = {};
+      if(off <= 0 || base+off+2 > u8.length) return out;
+      var count = U16(off);
+      for(var i=0;i<count;i++){
+        var e = off + 2 + i*12;
+        if(base+e+12 > u8.length) break;
+        var tag = U16(e), type = U16(e+2), num = U32(e+4);
+        var total = (TSZ[type]||1) * num;
+        out[tag] = { type:type, num:num, vo: total<=4 ? e+8 : U32(e+8) };
+      }
+      return out;
+    }
+    function dateTag(entries, tag){
+      var t = entries[tag];
+      if(!t || t.type !== 2) return null;
+      var s = "", lim = Math.min(t.num, 24);
+      for(var i=0;i<lim && base+t.vo+i < u8.length;i++){
+        var c = u8[base+t.vo+i];
+        if(c===0) break;
+        s += String.fromCharCode(c);
+      }
+      var mm = s.match(/(\d{4})[:\-](\d{2})[:\-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+      if(!mm) return null;
+      return new Date(+mm[1], +mm[2]-1, +mm[3], +mm[4], +mm[5], +mm[6]).getTime();
+    }
+    try{
+      var ifd0 = entriesAt(U32(4));
+      var ptr = ifd0[0x8769];
+      if(ptr){
+        var exifOff = ptr.type===3 ? U16(ptr.vo) : U32(ptr.vo);
+        var dto = dateTag(entriesAt(exifOff), 0x9003);
+        if(dto) return dto;
+      }
+      return dateTag(ifd0, 0x0132);
+    }catch(e){ return null; }
+  }
+  function computeDHash(item){
+    return loadItemImage(item).then(function(img){
+      var cw = 9, ch = 8;
+      var canvas = document.createElement("canvas"); canvas.width = cw; canvas.height = ch;
+      var ctx = canvas.getContext("2d", { willReadFrequently:true });
+      ctx.drawImage(img, 0, 0, cw, ch);
+      var d = ctx.getImageData(0, 0, cw, ch).data;
+      var bits = "";
+      for(var y=0; y<ch; y++){
+        for(var x=0; x<cw-1; x++){
+          var a = 0.2126*d[(y*cw+x)*4] + 0.7152*d[(y*cw+x)*4+1] + 0.0722*d[(y*cw+x)*4+2];
+          var b = 0.2126*d[(y*cw+x+1)*4] + 0.7152*d[(y*cw+x+1)*4+1] + 0.0722*d[(y*cw+x+1)*4+2];
+          bits += a > b ? "1" : "0";
+        }
+      }
+      item.hash = bits;
+    }).catch(function(){ item.hash = null; });
+  }
+  function hashDist(a, b){
+    if(!a || !b || a.length !== b.length) return 999;
+    var d = 0;
+    for(var i=0;i<a.length;i++) if(a[i] !== b[i]) d++;
+    return d;
+  }
+  /* Group photos into same-angle batches: neighbours in capture-time order
+     join the same batch when they were shot within the configured window
+     AND look alike. When either photo has no EXIF time (file modified time
+     is the fallback), the similarity bar is stricter, because copied files
+     often share a modified time. */
+  function buildBatches(){
+    var sorted = items.slice().sort(function(a, b){ return a.time - b.time; });
+    var batches = [], cur = [sorted[0]];
+    for(var i=1;i<sorted.length;i++){
+      var prev = sorted[i-1], it = sorted[i];
+      var dt = (it.time - prev.time) / 1000;
+      var strict = !(prev.hasExif && it.hasExif);
+      var similar = hashDist(it.hash, prev.hash) <= (strict ? 5 : 10);
+      if(dt <= dupeWindowSec && similar) cur.push(it);
+      else { if(cur.length > 1) batches.push(cur); cur = [it]; }
+    }
+    if(cur.length > 1) batches.push(cur);
+    var grouped = {};
+    batches.forEach(function(b){ b.forEach(function(it){ grouped[it.id] = 1; }); });
+    dupeBatches = batches;
+    ungroupedItems = items.filter(function(it){ return !grouped[it.id]; });
+  }
+  async function prepareCulling(){
+    readSettings();
+    var token = loadToken;
+    stage = "idle";
+    pool = []; dupeBatches = []; ungroupedItems = [];
+    dupeWinners = []; dupeLosers = []; dupePulled = []; dupeHistory = [];
+    dupeBatchRecords = []; lastSort = null;
+    contactExpanded = { Others:false, Rejects:false };
+    contactShow = { Selects:CONTACT_PAGE, Others:CONTACT_PAGE, Rejects:CONTACT_PAGE };
+    selectSet = {}; contactConfirmed = false;
+    show("empty");
+    try{
+      for(var i=0;i<items.length;i++){
+        if(token !== loadToken) return;
+        var it = items[i];
+        if(it.time === undefined){
+          setLoadStatus("Reading capture times to group same-angle shots — <b>" + (i+1) + " of " + items.length + "</b>");
+          var t = null;
+          try{ t = parseExifTime(new Uint8Array(await it.file.arrayBuffer())); }catch(e){ t = null; }
+          it.hasExif = !!t;
+          it.time = t || it.file.lastModified || 0;
+          await computeDHash(it);
+        }
+      }
+    } finally {
+      if(token === loadToken) setLoadStatus(null);
+    }
+    if(token !== loadToken) return;
+    buildBatches();
+    startAnalysisQueue();
+    if(dupeBatches.length){ startDupeStage(); }
+    else { pool = items.slice(); startMainRanking(); }
+  }
+
+  /* ---------- Stage 1: mini head-to-head ranking inside each batch ------- */
+  function dupeSnapshot(){
+    return {
+      idx:dupeIdx, cur:dupeCur.slice(), rankedIn:dupeRanked.slice(), q:dupeQ,
+      low:dupeLow, high:dupeHigh, picks:picks,
+      winners:dupeWinners.slice(), losers:dupeLosers.slice(), pulled:dupePulled.slice(), batchRecords:dupeBatchRecords.slice()
+    };
+  }
+  function startDupeStage(){
+    stage = "dupe";
+    dupeIdx = 0; picks = 0;
+    dupeWinners = []; dupeLosers = []; dupePulled = []; dupeHistory = []; dupeBatchRecords = [];
+    beginBatch();
+    show("dupe");
+    updateStats();
+  }
+  function beginBatch(){
+    dupeCur = shuffle(dupeBatches[dupeIdx].slice());
+    dupeRanked = [dupeCur[0]];
+    dupeQ = 1;
+    if(dupeQ >= dupeCur.length){ endBatch(); return; }
+    dupeLow = 0; dupeHigh = dupeRanked.length;
+    presentDupe();
+  }
+  function presentDupe(){
+    if(dupeLow >= dupeHigh){ commitDupeInsertion(); return; }
+    dupeMid = Math.floor((dupeLow + dupeHigh)/2);
+    dupeCurrent = dupeCur[dupeQ];
+    dupePivot = dupeRanked[dupeMid];
+    renderDupe(Math.random() < 0.5);
+  }
+  function renderDupe(currentOnLeft){
+    dupeLeftItem = currentOnLeft ? dupeCurrent : dupePivot;
+    dupeRightItem = currentOnLeft ? dupePivot : dupeCurrent;
+    $("dupeImgLeft").src = dupeLeftItem.url; $("dupeImgLeft").alt = dupeLeftItem.name;
+    $("dupeImgRight").src = dupeRightItem.url; $("dupeImgRight").alt = dupeRightItem.name;
+    $("dupeNameLeft").textContent = dupeLeftItem.name;
+    $("dupeNameRight").textContent = dupeRightItem.name;
+    $("dupeTagLeft").textContent = dupeLeftItem===dupeCurrent ? "Challenger" : "Best of batch so far";
+    $("dupeTagRight").textContent = dupeRightItem===dupeCurrent ? "Challenger" : "Best of batch so far";
+    $("dupeSub").innerHTML = "Batch <b>" + (dupeIdx+1) + " of " + dupeBatches.length + "</b> · " +
+      dupeBatches[dupeIdx].length + " photos of the same angle/moment · placing <b>" + esc(dupeCurrent.name) + "</b> — click the better shot";
+    renderQBox($("dupeQLeft"), dupeLeftItem);
+    renderQBox($("dupeQRight"), dupeRightItem);
+    renderDupeStrip();
+    updateStats();
+  }
+  function renderDupeStrip(){
+    var html = "";
+    dupeRanked.forEach(function(it, i){
+      html += '<div class="thumb"><img src="'+it.url+'" alt="'+esc(it.name)+'"><span>#'+(i+1)+'</span></div>';
+    });
+    if(dupeCurrent){
+      html += '<div class="thumb next"><div class="qmark">?</div><span>new</span></div>';
+    }
+    for(var i=dupeQ+1;i<dupeCur.length;i++){
+      html += '<div class="thumb"><img src="'+dupeCur[i].url+'" alt="'+esc(dupeCur[i].name)+'" style="opacity:.45"><span>…</span></div>';
+    }
+    $("dupeStrip").innerHTML = html;
+  }
+  function dupePick(winnerItem){
+    if(stage!=="dupe" || !dupeCurrent || !dupePivot) return;
+    dupeHistory.push(dupeSnapshot());
+    picks++;
+    if(winnerItem===dupeCurrent){ dupeHigh = dupeMid; } else { dupeLow = dupeMid + 1; }
+    advanceDupe();
+  }
+  function dupeTie(){
+    if(stage!=="dupe" || !dupeCurrent) return;
+    dupeHistory.push(dupeSnapshot());
+    picks++;
+    dupeLow = dupeMid + 1; dupeHigh = dupeLow;
+    advanceDupe();
+  }
+  function advanceDupe(){
+    if(dupeLow >= dupeHigh) commitDupeInsertion();
+    else presentDupe();
+    updateStats();
+  }
+  function commitDupeInsertion(){
+    dupeRanked.splice(dupeLow, 0, dupeCurrent);
+    dupeQ++;
+    dupeCurrent = null; dupePivot = null;
+    if(dupeQ >= dupeCur.length){ endBatch(); return; }
+    dupeLow = 0; dupeHigh = dupeRanked.length;
+    presentDupe();
+  }
+  function endBatch(){
+    if(dupeRanked.length){
+      dupeWinners.push(dupeRanked[0]);
+      var losers = dupeRanked.slice(1);
+      for(var i=0;i<losers.length;i++){
+        dupeLosers.push(losers[i]);
+        losers[i].dupeBatchIndex = dupeIdx;
+        losers[i].dupeWinnerName = dupeRanked[0].name;
+      }
+      dupeBatchRecords.push({ index:dupeIdx, winner:dupeRanked[0], losers:losers.slice(), size:dupeRanked.length, time:(dupeRanked[0] && dupeRanked[0].time) || 0 });
+    }
+    dupeIdx++;
+    dupeCurrent = null; dupePivot = null;
+    if(dupeIdx >= dupeBatches.length){ finishDupeStage(); return; }
+    beginBatch();
+    updateStats();
+  }
+  function finishDupeStage(){
+    pool = dupeWinners.concat(dupePulled, ungroupedItems);
+    startMainRanking();
+  }
+  /* "This is not a duplicate": pull the photo out of this batch entirely.
+     It goes back into the main ranking as its own standalone photo. */
+  function notDuplicate(item){
+    if(stage!=="dupe" || !item) return;
+    if(item!==dupeCurrent && item!==dupePivot) return;
+    dupeHistory.push(dupeSnapshot());
+    dupePulled.push(item);
+    var ci = dupeCur.indexOf(item);
+    if(ci >= 0) dupeCur.splice(ci, 1);
+    if(item===dupePivot){
+      var ri = dupeRanked.indexOf(item);
+      if(ri >= 0) dupeRanked.splice(ri, 1);
+    }
+    if(ci >= 0 && ci < dupeQ) dupeQ--;
+    if(dupeCur.length===0){ dupeRanked = []; endBatch(); updateStats(); return; }
+    if(dupeQ >= dupeCur.length){
+      // Nothing left to place: whatever is ranked in the batch stands.
+      if(dupeRanked.length===0 && dupeCur.length===1){ dupeRanked = [dupeCur[0]]; }
+      endBatch(); updateStats(); return;
+    }
+    if(item===dupeCurrent){
+      dupeCurrent = null; dupePivot = null;
+      dupeLow = 0; dupeHigh = dupeRanked.length;
+      presentDupe();
+    } else {
+      // Pivot removed: restart the current placement against the shorter list.
+      dupeLow = 0; dupeHigh = dupeRanked.length;
+      presentDupe();
+    }
+    updateStats();
+  }
+  function dupeUndo(){
+    var s = dupeHistory.pop();
+    if(!s) return;
+    dupeIdx = s.idx; dupeCur = s.cur; dupeRanked = s.rankedIn; dupeQ = s.q;
+    dupeLow = s.low; dupeHigh = s.high; picks = s.picks;
+    dupeWinners = s.winners; dupeLosers = s.losers; dupePulled = s.pulled; if(s.batchRecords) dupeBatchRecords = s.batchRecords;
+    dupeCurrent = null; dupePivot = null;
+    show("dupe");
+    presentDupe();
+    updateStats();
+  }
+
+  /* ---------- Ranking: binary insertion sort ---------- */
+  function estimateTotal(n){
+    var t=0;
+    for(var k=1;k<n;k++) t += Math.ceil(Math.log2(k+1));
+    return Math.max(t,1);
+  }
+  function startMainRanking(){
+    stage = "main";
+    order = shuffle(pool.slice());
+    ranked = [];
+    rejected = [];
+    history = [];
+    picks = 0;
+    finished = false;
+    contactConfirmed = false;
+    selectSet = {};
+    totalEstimated = estimateTotal(pool.length);
+    startAnalysisQueue();
+    if(order.length===0){ show("empty"); return; }
+    ranked.push(order[0]);
+    queueIndex = 1;
+    if(queueIndex>=order.length){ finish(); return; }
+    beginPlacement();
+    show("duel");
+    updateStats();
+  }
+  function beginPlacement(){
+    current = order[queueIndex];
+    low = 0; high = ranked.length;
+    present();
+  }
+  function present(){
+    if(low>=high){ commitInsertion(); return; }
+    mid = Math.floor((low+high)/2);
+    pivot = ranked[mid];
+    // Randomise left/right placement so position doesn't bias the pick
+    var currentOnLeft = Math.random() < 0.5;
+    renderDuel(currentOnLeft);
+  }
+  var leftItem=null, rightItem=null;
+  function renderDuel(currentOnLeft){
+    leftItem = currentOnLeft ? current : pivot;
+    rightItem = currentOnLeft ? pivot : current;
+    $("imgLeft").src = leftItem.url; $("imgLeft").alt = leftItem.name;
+    $("imgRight").src = rightItem.url; $("imgRight").alt = rightItem.name;
+    $("nameLeft").textContent = leftItem.name;
+    $("nameRight").textContent = rightItem.name;
+    $("tagLeft").textContent = leftItem===current ? "Challenger" : "Ranked #"+(ranked.indexOf(leftItem)+1)+" so far";
+    $("tagRight").textContent = rightItem===current ? "Challenger" : "Ranked #"+(ranked.indexOf(rightItem)+1)+" so far";
+    $("duelCurrentName").textContent = current.name;
+    $("duelSub").innerHTML = "Placing picture <b>" + (queueIndex+1) + " of " + order.length + "</b> · <b>Top " + selectsTarget + " = Selects</b> — click the one you prefer";
+    renderQBoxes();
+    renderStrip();
+    updateStats();
+  }
+  function snapshot(){
+    return { ranked:ranked.slice(), rejected:rejected.slice(), queueIndex:queueIndex, low:low, high:high, picks:picks };
+  }
+  function pick(winnerItem){
+    if(finished || !current || !pivot) return;
+    history.push(snapshot());
+    picks++;
+    if(winnerItem===current){ high = mid; }
+    else { low = mid + 1; }
+    advance();
+  }
+  function pickTie(){
+    if(finished || !current) return;
+    history.push(snapshot());
+    picks++;
+    low = mid + 1; high = low; // slot in just below the picture it tied with
+    advance();
+  }
+  /* Reject: take a photo completely out of the running. It goes to the
+     Rejects group, takes no further part in comparisons, and the duel
+     moves on. Undo (the normal history) restores it. */
+  function rejectItem(item){
+    if(finished || !item || !current) return;
+    if(item!==current && item!==pivot) return;
+    history.push(snapshot());
+    rejected.push(item);
+    if(item===current){
+      queueIndex++;
+      current = null; pivot = null;
+      if(queueIndex>=order.length){ finish(); updateStats(); return; }
+      beginPlacement();
+    } else {
+      var idx = ranked.indexOf(item);
+      if(idx>=0) ranked.splice(idx,1);
+      low = 0; high = ranked.length; // restart this placement against the shorter list
+      present();
+    }
+    updateStats();
+  }
+  function advance(){
+    if(low>=high){ commitInsertion(); }
+    else present();
+    updateStats();
+  }
+  function commitInsertion(){
+    ranked.splice(low, 0, current);
+    queueIndex++;
+    current = null; pivot = null;
+    if(queueIndex>=order.length){ finish(); }
+    else beginPlacement();
+  }
+  function undo(){
+    var s = history.pop();
+    if(!s) return;
+    ranked = s.ranked; rejected = (s.rejected||[]).slice(); queueIndex = s.queueIndex; low = s.low; high = s.high; picks = s.picks;
+    finished = false;
+    stage = "main";
+    contactConfirmed = false;
+    current = order[queueIndex];
+    show("duel");
+    present();
+    updateStats();
+  }
+
+  function renderStrip(){
+    var html = "";
+    ranked.forEach(function(it,i){
+      html += '<div class="thumb"><img src="'+it.url+'" alt="'+esc(it.name)+'"><span>#'+(i+1)+'</span></div>';
+    });
+    rejected.forEach(function(it){
+      html += '<div class="thumb rej"><img src="'+it.url+'" alt="'+esc(it.name)+'"><span>✕ out</span></div>';
+    });
+    if(current){
+      html += '<div class="thumb next"><div class="qmark">?</div><span>new</span></div>';
+    }
+    $("strip").innerHTML = html;
+  }
+
+  /* ---------- Results: three groups — Selects / Others / Rejects ----------
+     Selects are the photos ticked on the contact sheet (the top N of the
+     ranking, N = the selects target, until the user adjusts them there).
+     Every other ranked photo, plus the duplicate-batch losers (a better
+     shot of the same angle was kept), is Others. Photos rejected outright
+     with the Reject button go to Rejects. */
+  var GROUPS = ["Selects", "Others", "Rejects"];
+  var GROUP_COLORS = { Selects:"var(--select)", Others:"var(--others)", Rejects:"var(--rejects)" };
+  function sortedEntries(){
+    var out = [];
+    ranked.forEach(function(it,i){ out.push({ item:it, group: selectSet[it.id] ? "Selects" : "Others", rank:i+1 }); });
+    dupeLosers.forEach(function(it){ out.push({ item:it, group:"Others", rank:null, dupe:true }); });
+    rejected.forEach(function(it){ out.push({ item:it, group:"Rejects", rank:null }); });
+    return out;
+  }
+  function flagsHTML(item){
+    var q = item.q, out = "";
+    if(q && q.flags && q.flags.length) out += '<span class="rflags">' + q.flags.map(esc).join(" · ") + '</span>';
+    if(q && q.desc) out += '<span class="rdesc">' + esc(q.desc) + '</span>';
+    return out;
+  }
+  function finish(){
+    finished = true; current=null;
+    contactExpanded = { Others:false, Rejects:false };
+    contactShow = { Selects:CONTACT_PAGE, Others:CONTACT_PAGE, Rejects:CONTACT_PAGE };
+    stage = "contact";
+    // The top N of the ranking start ticked as Selects on the contact sheet.
+    selectSet = {};
+    for(var i=0;i<Math.min(selectsTarget, ranked.length);i++) selectSet[ranked[i].id] = true;
+    contactConfirmed = false;
+    updateStats();
+    renderContact();
+    show("contact");
+    window.scrollTo({ top:0 });
+  }
+
+  /* ---------- Contact sheet: final Selects review before any sorting ---- */
+  function selectCount(){
+    var n = 0;
+    ranked.forEach(function(it){ if(selectSet[it.id]) n++; });
+    return n;
+  }
+  function contactGroups(){
+    var g = { Selects:[], Others:[], Rejects:[] };
+    ranked.forEach(function(it, i){
+      var e = { item:it, rank:i+1 };
+      if(selectSet[it.id]) g.Selects.push(e); else g.Others.push(e);
+    });
+    dupeLosers.forEach(function(it){ g.Others.push({ item:it, rank:null, dupe:true }); });
+    rejected.forEach(function(it){ g.Rejects.push({ item:it, rank:null }); });
+    return g;
+  }
+  function contactCardRanked(e){
+    var it = e.item, sel = !!selectSet[it.id];
+    return '<div class="ccard' + (sel ? " sel" : "") + '" data-cid="' + it.id + '">' +
+      '<img src="' + it.url + '" alt="">' +
+      '<div class="cmeta"><span class="crank">#' + e.rank + '</span>' +
+      '<span class="cname">' + esc(it.name) + '</span>' + flagsHTML(it) +
+      '<label><input type="checkbox" data-cid="' + it.id + '"' + (sel ? " checked" : "") + '> Select</label>' +
+      '<span class="cgroup">' + (sel ? "Selects" : "Others") + '</span></div></div>';
+  }
+  function contactCardPlain(e, group){
+    var it = e.item;
+    var badge = e.dupe ? '<span class="cbadge" style="color:var(--others)">Duplicate — same angle</span><span class="rdesc">Kept winner: ' + esc(it.dupeWinnerName || "a better shot of this angle") + '</span>' : '<span class="cbadge" style="color:var(--rejects)">Rejected</span>';
+    var rankLabel = e.dupe ? 'dup' : '✕ out';
+    return '<div class="ccard"><img src="' + it.url + '" alt="">' +
+      '<div class="cmeta"><span class="crank">' + rankLabel + '</span>' +
+      '<span class="cname">' + esc(it.name) + '</span>' + flagsHTML(it) + badge +
+      '<span class="cgroup">' + group + '</span></div></div>';
+  }
+  function renderContactSection(group, entries, gridId, showbarId, countId){
+    $(countId).textContent = entries.length;
+    var grid = $(gridId), bar = $(showbarId);
+    if(!entries.length){ grid.innerHTML = '<div class="empty-note">None in this group.</div>'; bar.innerHTML = ""; return; }
+    var limit = contactShow[group] || CONTACT_PAGE;
+    var shown = Math.min(limit, entries.length);
+    var html = "";
+    for(var i=0;i<shown;i++){
+      var e = entries[i];
+      html += (e.rank !== null && e.rank !== undefined && !e.dupe) ? contactCardRanked(e) : (group === "Selects" ? contactCardRanked(e) : contactCardPlain(e, group));
+    }
+    // Selects entries are all ranked; Others mixes ranked + dupes — ranked helper above handles dupes via plain when dupe flag set
+    // Rebuild correctly for mixed Others:
+    if(group === "Others"){
+      html = "";
+      for(var j=0;j<shown;j++){ var oe = entries[j]; html += oe.dupe ? contactCardPlain(oe, group) : contactCardRanked(oe); }
+    }
+    if(group === "Rejects"){
+      html = "";
+      for(var k=0;k<shown;k++){ html += contactCardPlain(entries[k], group); }
+    }
+    grid.innerHTML = html;
+    var barHtml = '<span class="showing">Showing ' + shown + ' of ' + entries.length + '</span>';
+    if(shown < entries.length) barHtml += '<button class="btn small" type="button" data-showmore="' + group + '">Show more</button>';
+    if(shown > CONTACT_PAGE) barHtml += '<button class="btn small ghost" type="button" data-showless="' + group + '">Show less</button>';
+    bar.innerHTML = barHtml;
+  }
+  function renderContact(){
+    $("contactSub").innerHTML = "Photos in ranked order — <b>#1 first</b>. The top <b>" + selectsTarget + "</b> start ticked as Selects; #" + (selectsTarget+1) + " is the first of the Others. <b>Selects stays open below.</b> Others and Rejects are collapsed by default — expand them to check or pull more into Selects. Nothing is moved until you confirm.";
+    var g = contactGroups();
+    renderContactSection("Selects", g.Selects, "gridSelects", "showbarSelects", "countSelects");
+    renderContactSection("Others", g.Others, "gridOthers", "showbarOthers", "countOthers");
+    renderContactSection("Rejects", g.Rejects, "gridRejects", "showbarRejects", "countRejects");
+    // Apply collapsed state
+    $("bodyOthers").classList.toggle("hidden", !contactExpanded.Others);
+    $("toggleOthers").textContent = contactExpanded.Others ? "Collapse ▴" : "Expand ▾";
+    $("toggleOthers").setAttribute("aria-expanded", contactExpanded.Others ? "true" : "false");
+    $("bodyRejects").classList.toggle("hidden", !contactExpanded.Rejects);
+    $("toggleRejects").textContent = contactExpanded.Rejects ? "Collapse ▴" : "Expand ▾";
+    $("toggleRejects").setAttribute("aria-expanded", contactExpanded.Rejects ? "true" : "false");
+    $("contactExtras").innerHTML = "";
+    updateContactBar();
+  }
+  function updateContactBar(){
+    var n = selectCount(), bar = $("contactBar");
+    if(ranked.length <= selectsTarget){
+      bar.classList.remove("warn");
+      bar.innerHTML = "Only <b>" + ranked.length + "</b> photos in the ranking, so all of them are Selects — your target was <b>" + selectsTarget + "</b>.";
+    } else if(n < selectsTarget){
+      bar.classList.add("warn");
+      bar.innerHTML = "You have <b>" + n + " of " + selectsTarget + "</b> Selects — tick <b>" + (selectsTarget - n) + "</b> more from Others below to reach your target of <b>" + selectsTarget + "</b>. Expand the Others section below if it is collapsed.";
+    } else if(n === selectsTarget){
+      bar.classList.remove("warn");
+      bar.innerHTML = "<b>" + n + " of " + selectsTarget + "</b> Selects — exactly your target. Confirm when you're happy with the set.";
+    } else {
+      bar.classList.remove("warn");
+      bar.innerHTML = "<b>" + n + "</b> Selects chosen — <b>" + (n - selectsTarget) + "</b> over your target of <b>" + selectsTarget + "</b>. That's fine if it's what you want, or untick some to get back to " + selectsTarget + ".";
+    }
+  }
+  function confirmSelects(){
+    contactConfirmed = true;
+    stage = "done";
+    var counts = {Selects:0, Others:0, Rejects:0};
+    sortedEntries().forEach(function(e){ counts[e.group]++; });
+    $("resultsSub").textContent = ranked.length + " pictures ranked in " + picks + " picks" +
+      ". Selects target: top " + selectsTarget + " — " + counts.Selects + " Selects, " + counts.Others + " Others" +
+      (rejected.length ? ", " + rejected.length + " rejected outright" : "") +
+      (ranked.length ? ". #1 is your favourite." : ".");
+    renderResults();
+    renderSortPanel();
+    show("results");
+    window.scrollTo({ top:0 });
+  }
+  function renderResults(){
+    var entries = sortedEntries();
+    // List
+    $("rlist").innerHTML = entries.map(function(e){
+      var it = e.item;
+      var rankCell = e.rank===null
+        ? (e.dupe ? '<span style="font-size:11px;color:var(--muted)" title="Duplicate — a better shot of the same angle was kept">dup</span>' : '<span style="color:var(--rejects)">✕</span>')
+        : e.rank;
+      var extra = e.dupe ? '<span class="rdesc">Duplicate — a better shot of this angle is ranked above</span>' : '';
+      return '<li class="rrow'+(e.rank===1?" top1":"")+'"><span class="rank">'+rankCell+'</span><img src="'+it.url+'" alt=""><span class="rmeta"><span class="rname">'+esc(it.name)+'</span>'+extra+flagsHTML(it)+'</span><span class="tierchip" style="background:'+GROUP_COLORS[e.group]+'" title="Group: '+e.group+'">'+e.group+'</span></li>';
+    }).join("");
+    // Group board
+    var groups = {Selects:[],Others:[],Rejects:[]};
+    entries.forEach(function(e){ groups[e.group].push(e.item); });
+    $("tierboard").innerHTML = GROUPS.map(function(t){
+      var imgs = groups[t].length
+        ? groups[t].map(function(it){
+            var q = it.q;
+            var title = it.name + (q && q.flags && q.flags.length ? " — " + q.flags.join("; ") : "");
+            return '<img src="'+it.url+'" alt="'+esc(it.name)+'" title="'+esc(title)+'">';
+          }).join("")
+        : '<span class="empty">—</span>';
+      return '<div class="tierrow"><div class="tierlabel" style="background:'+GROUP_COLORS[t]+'">'+t+'</div><div class="tieritems">'+imgs+'</div></div>';
+    }).join("");
+  }
+  function rankingText(){
+    return sortedEntries().map(function(e){
+      return (e.rank===null ? "—" : e.rank) + ". [" + e.group + "] " + e.item.path;
+    }).join("\n");
+  }
+  /* ---------- Success statistics ---------- */
+  var KNOWN_FLAGS = [
+    { key:"eyes", label:"Closed eyes", match:"Closed eyes", detail:"Flagged for closed eyes" },
+    { key:"soft", label:"Soft / out of focus / blurry", match:"Soft / out of focus", detail:"Flagged as soft, out of focus or blurry" },
+    { key:"under", label:"Under-exposed", match:"Under-exposed", detail:"Flagged as under-exposed / too dark" },
+    { key:"over", label:"Over-exposed / blown highlights", match:"Over-exposed", detail:"Flagged as over-exposed or blown highlights" }
+  ];
+  function computeStats(sortInfo){
+    var entries = sortedEntries();
+    var counts = { Selects:0, Others:0, Rejects:0 };
+    entries.forEach(function(e){ counts[e.group]++; });
+    var rejects = entries.filter(function(e){ return e.group === "Rejects"; }).map(function(e){ return e.item; });
+    var reasons = { eyes:0, soft:0, under:0, over:0, noIssue:0 };
+    var otherFlags = {};
+    rejects.forEach(function(it){
+      var flags = (it.q && it.q.flags) ? it.q.flags : [];
+      if(!flags.length){ reasons.noIssue++; return; }
+      var matchedKnown = false;
+      KNOWN_FLAGS.forEach(function(kf){
+        if(flags.some(function(f){ return f.indexOf(kf.match) === 0 || f.indexOf(kf.match) >= 0; })){ reasons[kf.key]++; matchedKnown = true; }
+      });
+      flags.forEach(function(f){
+        var isKnown = KNOWN_FLAGS.some(function(kf){ return f.indexOf(kf.match) >= 0; });
+        if(!isKnown) otherFlags[f] = (otherFlags[f] || 0) + 1;
+      });
+      if(!matchedKnown && !flags.length) reasons.noIssue++;
+    });
+    var batchesSorted = dupeBatchRecords.slice().sort(function(a,b){ return b.losers.length - a.losers.length; });
+    var totalRanked = ranked.length;
+    var totalPhotos = entries.length;
+    var moved = sortInfo ? (sortInfo.moved != null ? sortInfo.moved : totalPhotos) : totalPhotos;
+    return { counts:counts, totalRanked:totalRanked, totalPhotos:totalPhotos, totalMoved:moved, rejectsCount:rejects.length, reasons:reasons, otherFlags:otherFlags, duplicateTotal:dupeLosers.length, batches:batchesSorted, sortInfo:sortInfo || null };
+  }
+  function statsTextLines(stats){
+    var lines = [];
+    lines.push("Summary");
+    lines.push("Selects: " + stats.counts.Selects);
+    lines.push("Others: " + stats.counts.Others);
+    lines.push("Rejects: " + stats.counts.Rejects);
+    lines.push("Total ranked: " + stats.totalRanked);
+    lines.push("Total photos sorted: " + stats.totalPhotos);
+    lines.push("Total moved / included in ZIP: " + stats.totalMoved);
+    lines.push("");
+    lines.push("Why photos were rejected — this folder (from the quality flags computed for each photo; a photo can have more than one flag)");
+    lines.push("Closed eyes: " + stats.reasons.eyes);
+    lines.push("Soft / out of focus / blurry: " + stats.reasons.soft);
+    lines.push("Under-exposed: " + stats.reasons.under);
+    lines.push("Over-exposed / blown highlights: " + stats.reasons.over);
+    lines.push("No detected issue / rejected manually: " + stats.reasons.noIssue);
+    Object.keys(stats.otherFlags).forEach(function(f){ lines.push(f + ": " + stats.otherFlags[f]); });
+    lines.push("Duplicate / same angle (non-winning duplicates that lost the duplicate-batch mini-ranking; these go to Others): " + stats.duplicateTotal);
+    if(stats.batches.length){
+      lines.push("Duplicate angles/moments with the most duplicates:");
+      stats.batches.slice(0,5).forEach(function(b){
+        if(!b.losers.length) return;
+        var when = b.time ? new Date(b.time).toLocaleString() : "";
+        lines.push("  - Batch " + (b.index+1) + " — kept " + b.winner.name + (when ? " (" + when + ")" : "") + ": " + b.size + " shots, " + b.losers.length + " duplicate(s) set aside");
+      });
+      var big = stats.batches.filter(function(b){ return b.size >= 4; });
+      if(big.length) lines.push("Warning: " + big.length + (big.length===1 ? " angle/moment had" : " angles/moments had") + " 4 or more shots from the same angle — lots of duplicates there.");
+    }
+    return lines;
+  }
+  function exportText(){
+    var stats = computeStats(lastSort);
+    return rankingText() + "\n\n---\n" + statsTextLines(stats).join("\n") + "\n";
+  }
+  function exportCsv(){
+    var stats = computeStats(lastSort);
+    var rows = sortedEntries().map(function(e){
+      var name = '"' + String(e.item.path).replace(/"/g,'""') + '"';
+      return (e.rank===null ? "" : e.rank) + "," + e.group + "," + name;
+    });
+    var out = "rank,group,file\n" + rows.join("\n");
+    out += "\n\nsummary,,\n";
+    out += "Selects," + stats.counts.Selects + ",\n";
+    out += "Others," + stats.counts.Others + ",\n";
+    out += "Rejects," + stats.counts.Rejects + ",\n";
+    out += "Total ranked," + stats.totalRanked + ",\n";
+    out += "Total moved / in ZIP," + stats.totalMoved + ",\n";
+    out += "\nreject_reason,count,\n";
+    out += '"Closed eyes",' + stats.reasons.eyes + ",\n";
+    out += '"Soft / out of focus / blurry",' + stats.reasons.soft + ",\n";
+    out += '"Under-exposed",' + stats.reasons.under + ",\n";
+    out += '"Over-exposed / blown highlights",' + stats.reasons.over + ",\n";
+    out += '"No detected issue / rejected manually",' + stats.reasons.noIssue + ",\n";
+    Object.keys(stats.otherFlags).forEach(function(f){ out += '"' + f.replace(/"/g,'""') + '",' + stats.otherFlags[f] + ",\n"; });
+    out += '"Duplicate / same angle (non-winning duplicates; in Others)",' + stats.duplicateTotal + ",\n";
+    if(stats.batches.length){
+      out += "\nduplicate_angle,shots,duplicates_set_aside,kept_file\n";
+      stats.batches.slice(0,10).forEach(function(b){
+        if(!b.losers.length) return;
+        out += '"Batch ' + (b.index+1) + '",' + b.size + "," + b.losers.length + ',"' + String(b.winner.name).replace(/"/g,'""') + '"\n';
+      });
+    }
+    return out;
+  }
+  function downloadTxt(){ download("ranking.txt", "My ranking — top to bottom\nSelects target: top " + selectsTarget + " = Selects\n\n" + exportText()); }
+  function downloadCsv(){ download("ranking.csv", exportCsv(), "text/csv"); }
+  function renderSuccess(sortInfo){
+    lastSort = sortInfo;
+    var stats = computeStats(sortInfo);
+    var isZip = sortInfo && sortInfo.kind === "zip";
+    $("successTitle").textContent = isZip ? "ZIP downloaded — all sorted" : "All sorted — files moved";
+    $("successSub").textContent = isZip
+      ? "Your ZIP contains " + stats.totalPhotos + " photos sorted into Selects, Rejects and Others folders, under their original filenames."
+      : (stats.totalMoved + " of " + stats.totalPhotos + " photos were moved into Selects, Rejects and Others folders" + (sortInfo && sortInfo.destName ? " inside “" + sortInfo.destName + "”" : "") + (sortInfo && sortInfo.copied ? " (" + sortInfo.copied + " copied — originals couldn't be removed)" : "") + (sortInfo && sortInfo.failed ? " · " + sortInfo.failed + " failed" : "") + ".");
+    var cards = [
+      { n:stats.counts.Selects, l:"Selects", c:"var(--select)" },
+      { n:stats.counts.Others, l:"Others", c:"var(--others)" },
+      { n:stats.counts.Rejects, l:"Rejects", c:"var(--rejects)" },
+      { n:stats.totalRanked, l:"Total ranked", c:"var(--text)" },
+      { n:stats.totalMoved, l:isZip ? "In ZIP" : "Total moved", c:"var(--text)" }
+    ];
+    $("successStats").innerHTML = cards.map(function(c){ return '<div class="statcard"><div class="num" style="color:' + c.c + '">' + c.n + '</div><div class="lbl">' + c.l + '</div></div>'; }).join("");
+    var totalR = Math.max(stats.rejectsCount, 1);
+    function pct(n){ return stats.rejectsCount ? Math.round(n / stats.rejectsCount * 100) + "% of rejects" : "—"; }
+    function reasonRow(label, detail, n, color, pctOverride){
+      var w = stats.rejectsCount ? Math.min(100, Math.round(n / totalR * 100)) : 0;
+      if(pctOverride !== undefined) w = 0;
+      return '<div class="reasonrow"><div class="rlabel">' + esc(label) + '<small>' + esc(detail) + '</small>' + (pctOverride !== undefined ? '' : '<div class="barwrap"><i style="width:' + w + '%;background:' + (color || "var(--rejects)") + '"></i></div>') + '</div><span class="rcount">' + n + '</span><span class="rpct">' + (pctOverride !== undefined ? pctOverride : pct(n)) + '</span></div>';
+    }
+    var html = "";
+    if(!stats.rejectsCount){
+      html += '<p class="intro" style="margin:0">No photos were rejected in this folder, so there are no reject reasons to break down.</p>';
+      if(stats.duplicateTotal) html += reasonRow("Duplicate / same angle", stats.duplicateTotal + " non-winning duplicate(s) were set aside in the duplicate cull (they are in Others, not Rejects) — see the duplicate summary below", stats.duplicateTotal, "var(--others)", "in Others");
+    } else {
+      html += reasonRow("Closed eyes", "Flagged for closed eyes", stats.reasons.eyes);
+      html += reasonRow("Soft / out of focus / blurry", "Flagged as soft or out of focus", stats.reasons.soft);
+      html += reasonRow("Under-exposed", "Flagged as under-exposed", stats.reasons.under);
+      html += reasonRow("Over-exposed / blown highlights", "Flagged as over-exposed / blown highlights", stats.reasons.over);
+      html += reasonRow("Duplicate / same angle", stats.duplicateTotal + " non-winning duplicate(s) were set aside in the duplicate cull (they are in Others, not Rejects) — see the duplicate summary below", stats.duplicateTotal, "var(--others)", "in Others");
+      html += reasonRow("No detected issue / rejected manually", "Rejected with no quality flag — a manual reject", stats.reasons.noIssue, "var(--muted)");
+      Object.keys(stats.otherFlags).forEach(function(f){ html += reasonRow(f, "Other flag recorded for this photo", stats.otherFlags[f]); });
+    }
+    $("rejectReasons").innerHTML = html;
+    // Duplicate summary + warnings
+    var big = stats.batches.filter(function(b){ return b.size >= 4; });
+    var warnHtml = "";
+    if(stats.duplicateTotal){
+      warnHtml += '<div class="warnbox"><b>' + stats.duplicateTotal + (stats.duplicateTotal===1 ? " reject was a duplicate" : " rejects were duplicates") + ' of the same angle</b> — ' + stats.duplicateTotal + ' non-winning duplicate' + (stats.duplicateTotal===1 ? "" : "s") + ' lost the duplicate-batch mini-ranking and were set aside to Others. Only the winning shot of each angle went into the main ranking.';
+      if(big.length){
+        warnHtml += '<br><b>Warning — lots of shots from the same angle:</b><ul>' + big.slice(0,5).map(function(b){
+          var when = b.time ? " · " + new Date(b.time).toLocaleString() : "";
+          return '<li>Batch ' + (b.index+1) + ' — kept <b>' + esc(b.winner.name) + '</b>' + esc(when) + ': ' + b.size + ' shots, ' + b.losers.length + ' duplicates set aside</li>';
+        }).join("") + '</ul>';
+      }
+      warnHtml += '</div>';
+    }
+    $("dupeWarning").innerHTML = warnHtml;
+    $("dupeSummaryText").textContent = stats.duplicateTotal
+      ? stats.duplicateTotal + " photo(s) were non-winning duplicates from the same angle/moment. They lost their batch mini-ranking, did not enter the main ranking, and were sorted into Others."
+      : "No duplicate batches were set aside in this folder — no same-angle duplicates were culled.";
+    if(stats.batches.length && stats.batches.some(function(b){ return b.losers.length; })){
+      $("dupeAngleList").innerHTML = stats.batches.filter(function(b){ return b.losers.length; }).slice(0,8).map(function(b){
+        var when = b.time ? new Date(b.time).toLocaleString() : "";
+        return '<div class="reasonrow"><div class="rlabel">Batch ' + (b.index+1) + ' — kept ' + esc(b.winner.name) + '<small>' + esc(when ? when + " · " : "") + b.size + ' shots from this angle/moment</small></div><span class="rcount">' + b.losers.length + '</span><span class="rpct">duplicate' + (b.losers.length===1 ? "" : "s") + '</span></div>';
+      }).join("");
+    } else {
+      $("dupeAngleList").innerHTML = "";
+    }
+  }
+  function showSuccess(sortInfo){
+    renderSuccess(sortInfo);
+    stage = "done";
+    show("success");
+    window.scrollTo({ top:0 });
+  }
+  function download(name, content, type){
+    var blob = new Blob([content], {type:type||"text/plain"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+  }
+
+  /* ---------- Sort into folders (File System Access API) / ZIP fallback ---------- */
+  function renderSortPanel(){
+    var desc = $("sortDesc");
+    var counts = {Selects:0, Others:0, Rejects:0};
+    sortedEntries().forEach(function(e){ counts[e.group]++; });
+    var summary = "<b>" + counts.Selects + "</b> Selects (your target was the top <b>" + selectsTarget + "</b>) · <b>" + counts.Others + "</b> Others · <b>" + counts.Rejects + "</b> Rejects — using each file's original filename (RAW files keep their RAW names). Everything stays on this device; nothing is uploaded.";
+    if(FS_SUPPORTED){
+      $("btnSortFolders").classList.remove("hidden");
+      $("btnZip").classList.remove("primary");
+      desc.innerHTML = (sourceDirHandle
+        ? "This will create <b>Selects</b>, <b>Rejects</b> and <b>Others</b> folders inside <b>" + esc(sourceDirName || "the folder you picked") + "</b> and move each file into its group folder. "
+        : "Pick the folder to sort into — <b>Selects</b>, <b>Rejects</b> and <b>Others</b> subfolders will be created inside it and each file moved into its group folder. ") + summary;
+      $("btnSortFolders").textContent = sourceDirHandle ? "Sort into folders in “" + (sourceDirName || "picked folder") + "”" : "Pick a folder & sort into it";
+    } else {
+      $("btnSortFolders").classList.add("hidden");
+      $("btnZip").classList.add("primary");
+      desc.innerHTML = "This browser can't write to real folders (that needs Chrome, Edge, or another Chromium browser), so instead you can download a <b>ZIP</b> containing <b>Selects</b>, <b>Rejects</b> and <b>Others</b> folders with the files sorted inside. " + summary;
+    }
+    if(!sortBusy) $("sortStatus").textContent = "";
+    $("btnSortFolders").disabled = sortBusy;
+    $("btnZip").disabled = sortBusy;
+  }
+  function setSortStatus(msg){ $("sortStatus").textContent = msg; }
+  async function ensureReadWrite(handle){
+    try{
+      var opts = { mode:"readwrite" };
+      if(handle.queryPermission && (await handle.queryPermission(opts)) === "granted") return true;
+      if(handle.requestPermission && (await handle.requestPermission(opts)) === "granted") return true;
+      return !handle.queryPermission; // older implementations without permission API
+    }catch(e){ return true; }
+  }
+  async function sortIntoFolders(){
+    if(sortBusy || (!ranked.length && !rejected.length)) return;
+    if(!FS_SUPPORTED){ downloadSortedZip(); return; }
+    sortBusy = true; renderSortPanel();
+    try{
+      var destRoot = sourceDirHandle;
+      if(!destRoot){
+        try{ destRoot = await window.showDirectoryPicker({ mode:"readwrite" }); }
+        catch(e){
+          if(e && e.name==="AbortError"){ sortBusy=false; renderSortPanel(); return; }
+          destRoot = await window.showDirectoryPicker();
+        }
+        sourceDirHandle = destRoot; sourceDirName = destRoot.name || "";
+      }
+      if(!(await ensureReadWrite(destRoot))){
+        setSortStatus("Folder permission wasn't granted, so nothing was moved. Click the button again and allow read/write access to sort the files.");
+        sortBusy = false; renderSortPanel(); return;
+      }
+      var tierDirs = {};
+      for(var g=0; g<GROUPS.length; g++){
+        tierDirs[GROUPS[g]] = await destRoot.getDirectoryHandle(GROUPS[g], { create:true });
+      }
+      var entries = sortedEntries();
+      var moved = 0, copiedOnly = 0, failed = 0, failedNames = [];
+      for(var i=0; i<entries.length; i++){
+        var it = entries[i].item;
+        var group = entries[i].group;
+        var tierDir = tierDirs[group];
+        setSortStatus("Sorting " + (i+1) + " of " + entries.length + " — " + it.name + " → " + group + "/");
+        await new Promise(function(r){ setTimeout(r, 20); });
+        var doneMove = false;
+        // Already sitting in its target folder? Nothing to do.
+        if(it.parentHandle === tierDir){ moved++; continue; }
+        // Try a native move first where the browser supports it.
+        if(it.fileHandle && typeof it.fileHandle.move === "function"){
+          try{ await it.fileHandle.move(tierDir, it.name); doneMove = true; }catch(e){ doneMove = false; }
+        }
+        if(doneMove){ moved++; it.parentHandle = tierDir; continue; }
+        // Fallback: copy into the tier folder, then delete the original.
+        try{
+          var fileObj = it.file;
+          if(!fileObj && it.fileHandle) fileObj = await it.fileHandle.getFile();
+          if(!fileObj) throw new Error("no file data");
+          var destFile = await tierDir.getFileHandle(it.name, { create:true });
+          var writable = await destFile.createWritable();
+          await writable.write(fileObj);
+          await writable.close();
+          var deleted = false;
+          if(it.parentHandle){
+            try{ await it.parentHandle.removeEntry(it.name); deleted = true; }catch(e){ deleted = false; }
+          }
+          if(deleted){ moved++; it.parentHandle = tierDir; try{ it.fileHandle = destFile; }catch(e){} }
+          else copiedOnly++;
+        }catch(e){ failed++; failedNames.push(it.name); }
+      }
+      var msg = "Done — " + moved + " moved" + (copiedOnly ? ", " + copiedOnly + " copied (the original couldn't be removed, e.g. it was loaded as an individual file rather than from a folder, so a copy was left in its group folder and the original is untouched)" : "") + (failed ? ", " + failed + " failed (" + failedNames.slice(0,4).join(", ") + (failedNames.length>4 ? "…" : "") + ")" : "") + ". Files are in the Selects, Rejects and Others folders inside “" + (destRoot.name || "the picked folder") + "”.";
+      sortBusy = false; renderSortPanel(); setSortStatus(msg);
+      if(moved + copiedOnly > 0){ showSuccess({ kind:"folders", moved:moved + copiedOnly, copied:copiedOnly, failed:failed, total:entries.length, destName:(destRoot.name || "the picked folder") }); }
+    }catch(e){
+      sortBusy = false; renderSortPanel();
+      setSortStatus("Sorting didn't finish: " + (e && e.message ? e.message : "something went wrong") + ". No files were uploaded; anything already moved stays where it was moved to.");
+    }
+  }
+
+  /* Minimal stored (uncompressed) ZIP writer — images are already compressed,
+     so storing keeps the archive honest without a compression library. */
+  var CRC_TABLE = null;
+  function crc32(u8){
+    if(!CRC_TABLE){
+      CRC_TABLE = [];
+      for(var n=0;n<256;n++){ var c=n; for(var k=0;k<8;k++) c = (c&1) ? (0xEDB88320 ^ (c>>>1)) : (c>>>1); CRC_TABLE[n]=c>>>0; }
+    }
+    var crc = 0xFFFFFFFF;
+    for(var i=0;i<u8.length;i++) crc = CRC_TABLE[(crc ^ u8[i]) & 0xFF] ^ (crc>>>8);
+    return (crc ^ 0xFFFFFFFF)>>>0;
+  }
+  async function buildSortedZip(){
+    var enc = new TextEncoder();
+    var parts = [], central = [], offset = 0, entryCount = 0;
+    function push(u8){ parts.push(u8); offset += u8.length; }
+    var now = new Date();
+    var dosTime = ((now.getHours()&31)<<11) | ((now.getMinutes()&63)<<5) | ((now.getSeconds()>>1)&31);
+    var dosDate = (((Math.max(now.getFullYear(),1980)-1980)&127)<<9) | (((now.getMonth()+1)&15)<<5) | (now.getDate()&31);
+    var entries = sortedEntries();
+    for(var i=0;i<entries.length;i++){
+      var it = entries[i].item;
+      var group = entries[i].group;
+      var fileObj = it.file;
+      if(!fileObj && it.fileHandle) fileObj = await it.fileHandle.getFile();
+      if(!fileObj) continue;
+      setSortStatus("Building ZIP — adding " + (i+1) + " of " + entries.length + " (" + it.name + ")…");
+      await new Promise(function(r){ setTimeout(r, 10); });
+      var data = new Uint8Array(await fileObj.arrayBuffer());
+      var nameBytes = enc.encode(group + "/" + it.name);
+      var crc = crc32(data);
+      var localOff = offset;
+      var lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+      lh.setUint16(8, 0, true); lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true);
+      lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
+      lh.setUint16(26, nameBytes.length, true); lh.setUint16(28, 0, true);
+      push(new Uint8Array(lh.buffer)); push(nameBytes); push(data);
+      var ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+      ch.setUint16(10, 0, true); ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true);
+      ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+      ch.setUint16(28, nameBytes.length, true); ch.setUint32(42, localOff, true);
+      central.push(new Uint8Array(ch.buffer)); central.push(nameBytes);
+      entryCount++;
+    }
+    var centralSize = 0; central.forEach(function(p){ centralSize += p.length; });
+    var end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, entryCount, true); end.setUint16(10, entryCount, true);
+    end.setUint32(12, centralSize, true); end.setUint32(16, offset, true);
+    var all = parts.concat(central); all.push(new Uint8Array(end.buffer));
+    return new Blob(all, { type:"application/zip" });
+  }
+  async function downloadSortedZip(){
+    if(sortBusy || (!ranked.length && !rejected.length)) return;
+    sortBusy = true; renderSortPanel();
+    try{
+      var blob = await buildSortedZip();
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "sorted-by-group.zip";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+      sortBusy = false; renderSortPanel();
+      setSortStatus("ZIP downloaded — inside it are Selects, Rejects and Others folders with the files sorted into them, under their original filenames.");
+      showSuccess({ kind:"zip", moved:sortedEntries().length, copied:0, failed:0, total:sortedEntries().length, destName:"sorted-by-group.zip" });
+    }catch(e){
+      sortBusy = false; renderSortPanel();
+      setSortStatus("The ZIP couldn't be built: " + (e && e.message ? e.message : "something went wrong") + ".");
+    }
+  }
+
+  /* ---------- Local photo quality analysis ----------
+     Everything runs on this device from the image already loaded — nothing
+     is uploaded. Focus and exposure come from a small canvas copy of the
+     photo (Laplacian variance for sharpness, luminance histogram and
+     clipping for exposure). Closed eyes use MediaPipe FaceMesh landmarks
+     loaded from a CDN on first use, with the eye-aspect-ratio test; if
+     that model can't load or times out, the eye check is skipped quietly
+     rather than guessed. The short description is best-effort, built from
+     the same signals (people found, light, tones, orientation) — a full
+     captioning model is too heavy to run over a wedding-size folder in a
+     browser tab, so no model download is forced on anyone. Flags are
+     warnings only; they never change the ranking. */
+  var analysisQueue = [], analysisRunning = false;
+  function startAnalysisQueue(){
+    items.forEach(function(it){ if(!it.q && analysisQueue.indexOf(it)<0) analysisQueue.push(it); });
+    if(analysisRunning) return;
+    analysisRunning = true;
+    (function next(){
+      var item = analysisQueue.shift();
+      if(!item){ analysisRunning = false; return; }
+      analyzeItem(item).then(function(){ setTimeout(next, 25); }, function(){ setTimeout(next, 25); });
+    })();
+  }
+  function qBoxHTML(item){
+    var q = item && item.q;
+    if(!q || q.state==="pending") return '<span>Checking this photo for closed eyes, focus and exposure…</span>';
+    var out = "";
+    q.flags.forEach(function(f){ out += '<span class="flag">' + esc(f) + '</span>'; });
+    if(!q.flags.length) out += '<span>No quality issues spotted.</span>';
+    if(q.desc) out += '<span class="desc">' + esc(q.desc) + '</span>';
+    if(q.state==="checking-eyes") out += '<span class="desc">Still checking eyes…</span>';
+    return out;
+  }
+  function renderQBox(el, item){ if(el && item) el.innerHTML = qBoxHTML(item); }
+  function renderQBoxes(){ renderQBox($("qLeft"), leftItem); renderQBox($("qRight"), rightItem); }
+  function refreshQBoxes(){
+    if(!$("viewDuel").classList.contains("hidden")) renderQBoxes();
+    if(!$("viewDupe").classList.contains("hidden") && dupeLeftItem){
+      renderQBox($("dupeQLeft"), dupeLeftItem);
+      renderQBox($("dupeQRight"), dupeRightItem);
+    }
+  }
+  function loadItemImage(item){
+    return new Promise(function(res, rej){
+      var im = new Image();
+      im.onload = function(){ res(im); };
+      im.onerror = function(){ rej(new Error("image load failed")); };
+      im.src = item.url;
+    });
+  }
+  var mpPromise = null, mpMesh = null;
+  function loadFaceMesh(){
+    if(mpPromise) return mpPromise;
+    mpPromise = new Promise(function(resolve){
+      function init(){
+        try{
+          var fm = new window.FaceMesh({ locateFile: function(f){ return "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/" + f; } });
+          fm.setOptions({ maxNumFaces: 8, refineLandmarks: true, minDetectionConfidence: 0.5 });
+          mpMesh = fm; resolve(fm);
+        }catch(e){ resolve(null); }
+      }
+      if(window.FaceMesh){ init(); return; }
+      var s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js";
+      s.onload = init;
+      s.onerror = function(){ resolve(null); };
+      document.head.appendChild(s);
+      setTimeout(function(){ if(!mpMesh) resolve(null); }, 20000);
+    });
+    return mpPromise;
+  }
+  function detectFaces(input){
+    return loadFaceMesh().then(function(fm){
+      if(!fm) return null;
+      return new Promise(function(resolve){
+        var settled = false;
+        function done(v){ if(!settled){ settled = true; resolve(v); } }
+        try{
+          fm.onResults(function(res){ done(res && res.multiFaceLandmarks ? res.multiFaceLandmarks : []); });
+          var p = fm.send({ image: input });
+          if(p && p.catch) p.catch(function(){ done(null); });
+        }catch(e){ done(null); return; }
+        setTimeout(function(){ done(null); }, 15000);
+      });
+    });
+  }
+  var LEFT_EYE = [33, 160, 158, 133, 153, 144];
+  var RIGHT_EYE = [362, 385, 387, 263, 373, 380];
+  function eyeEAR(lm, idx, W, H){
+    function pt(i){ return { x: lm[i].x * W, y: lm[i].y * H }; }
+    function dist(a, b){ var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx*dx + dy*dy); }
+    var p1 = pt(idx[0]), p2 = pt(idx[1]), p3 = pt(idx[2]), p4 = pt(idx[3]), p5 = pt(idx[4]), p6 = pt(idx[5]);
+    var horiz = dist(p1, p4);
+    if(horiz < 1) return 1;
+    return (dist(p2, p6) + dist(p3, p5)) / (2 * horiz);
+  }
+  function faceEyesClosed(lm, W, H){
+    if(!lm || lm.length < 468) return false;
+    return eyeEAR(lm, LEFT_EYE, W, H) < 0.21 && eyeEAR(lm, RIGHT_EYE, W, H) < 0.21;
+  }
+  async function analyzeItem(item){
+    if(item.q) return;
+    var q = item.q = { state:"pending", flags:[], desc:"" };
+    var img;
+    try{ img = await loadItemImage(item); }catch(e){ q.state = "done"; refreshQBoxes(); return; }
+    var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+    if(!W || !H){ q.state = "done"; refreshQBoxes(); return; }
+    // Canvas pass: focus (Laplacian variance) + exposure (histogram) + colour
+    var scale = Math.min(1, 256 / Math.max(W, H));
+    var cw = Math.max(2, Math.round(W * scale)), ch = Math.max(2, Math.round(H * scale));
+    var canvas = document.createElement("canvas"); canvas.width = cw; canvas.height = ch;
+    var data;
+    try{
+      var ctx = canvas.getContext("2d", { willReadFrequently:true });
+      ctx.drawImage(img, 0, 0, cw, ch);
+      data = ctx.getImageData(0, 0, cw, ch).data;
+    }catch(e){ q.state = "done"; refreshQBoxes(); return; }
+    var n = cw * ch;
+    var gray = new Float32Array(n);
+    var sum = 0, hiClip = 0, loClip = 0, rS = 0, bS = 0;
+    for(var i = 0; i < n; i++){
+      var r = data[i*4], g = data[i*4+1], b = data[i*4+2];
+      var lum = 0.2126*r + 0.7152*g + 0.0722*b;
+      gray[i] = lum; sum += lum;
+      if(lum >= 250) hiClip++;
+      if(lum <= 6) loClip++;
+      rS += r; bS += b;
+    }
+    var mean = sum / n, hiFrac = hiClip / n, loFrac = loClip / n;
+    var lapMean = 0, lapCount = 0, lapVals = [];
+    for(var y = 1; y < ch - 1; y++){
+      for(var x = 1; x < cw - 1; x++){
+        var p = y * cw + x;
+        var v = gray[p-1] + gray[p+1] + gray[p-cw] + gray[p+cw] - 4 * gray[p];
+        lapVals.push(v); lapMean += v; lapCount++;
+      }
+    }
+    lapMean /= Math.max(lapCount, 1);
+    var lapVar = 0;
+    for(var j = 0; j < lapVals.length; j++){ var dv2 = lapVals[j] - lapMean; lapVar += dv2 * dv2; }
+    lapVar /= Math.max(lapVals.length, 1);
+    if(lapVar < 60) q.flags.push("Soft / out of focus");
+    if(mean < 55 || (loFrac > 0.35 && mean < 80)) q.flags.push("Under-exposed");
+    if(hiFrac > 0.10) q.flags.push("Over-exposed / blown highlights");
+    // Best-effort description from light, tones and orientation
+    var tone = "";
+    var rM = rS / n, bM = bS / n;
+    if(rM - bM > 14) tone = "warm tones"; else if(bM - rM > 14) tone = "cool tones";
+    var light = mean > 165 ? "bright and airy" : (mean < 70 ? "dark and moody" : "");
+    var orient = W > H * 1.1 ? "Landscape" : (H > W * 1.1 ? "Portrait" : "Square");
+    var bits = [];
+    if(light) bits.push(light);
+    if(tone) bits.push(tone);
+    q.desc = orient + " photo" + (bits.length ? " · " + bits.join(" · ") : "");
+    q.state = "checking-eyes";
+    refreshQBoxes();
+    // Face pass: closed eyes (eye aspect ratio) + people count for the description
+    try{
+      var fScale = Math.min(1, 768 / Math.max(W, H));
+      var fc = document.createElement("canvas");
+      fc.width = Math.max(2, Math.round(W * fScale)); fc.height = Math.max(2, Math.round(H * fScale));
+      fc.getContext("2d").drawImage(img, 0, 0, fc.width, fc.height);
+      var faces = await detectFaces(fc);
+      if(faces){
+        var lower = q.desc.charAt(0).toLowerCase() + q.desc.slice(1);
+        if(faces.length){
+          var people = faces.length === 1 ? "One person" : faces.length + " people";
+          q.desc = people + " · " + lower;
+          var closed = false;
+          for(var fi = 0; fi < faces.length; fi++){ if(faceEyesClosed(faces[fi], fc.width, fc.height)){ closed = true; break; } }
+          if(closed) q.flags.unshift("Closed eyes detected");
+        } else {
+          q.desc = "No people detected · " + lower;
+        }
+      }
+    }catch(e){ /* eye check is best-effort only */ }
+    q.state = "done";
+    refreshQBoxes();
+    if(finished) renderResults();
+  }
+
+  /* ---------- Events ---------- */
+  $("btnFolder").addEventListener("click", pickFolder);
+  $("btnFiles").addEventListener("click", function(){ $("inputFiles").click(); });
+  $("inputFolder").addEventListener("change", function(){ setItems(Array.prototype.slice.call(this.files||[])); this.value=""; });
+  $("inputFiles").addEventListener("change", function(){ setItems(Array.prototype.slice.call(this.files||[])); this.value=""; });
+
+  var dz = $("dropzone");
+  ["dragenter","dragover"].forEach(function(ev){ dz.addEventListener(ev, function(e){ e.preventDefault(); dz.classList.add("drag"); }); });
+  ["dragleave","drop"].forEach(function(ev){ dz.addEventListener(ev, function(e){ e.preventDefault(); dz.classList.remove("drag"); }); });
+  dz.addEventListener("drop", function(e){ handleDrop(e.dataTransfer); });
+  document.addEventListener("dragover", function(e){ e.preventDefault(); });
+  document.addEventListener("drop", function(e){ e.preventDefault(); });
+
+  $("btnSortFolders").addEventListener("click", sortIntoFolders);
+  $("btnZip").addEventListener("click", downloadSortedZip);
+  $("btnConvert").addEventListener("click", convertFallback);
+  $("btnSkipConvert").addEventListener("click", function(){ fallbackDismissed = true; renderFallback(); });
+  $("pickLeft").addEventListener("click", function(){ pick(leftItem); });
+  $("pickRight").addEventListener("click", function(){ pick(rightItem); });
+  $("btnRejectLeft").addEventListener("click", function(){ rejectItem(leftItem); });
+  $("btnRejectRight").addEventListener("click", function(){ rejectItem(rightItem); });
+  $("btnTie").addEventListener("click", pickTie);
+  $("btnUndo").addEventListener("click", undo);
+  $("dupePickLeft").addEventListener("click", function(){ dupePick(dupeLeftItem); });
+  $("dupePickRight").addEventListener("click", function(){ dupePick(dupeRightItem); });
+  $("btnNotDupeLeft").addEventListener("click", function(){ notDuplicate(dupeLeftItem); });
+  $("btnNotDupeRight").addEventListener("click", function(){ notDuplicate(dupeRightItem); });
+  $("btnDupeTie").addEventListener("click", dupeTie);
+  $("btnDupeUndo").addEventListener("click", dupeUndo);
+  $("btnConfirmSelects").addEventListener("click", confirmSelects);
+  $("btnContactRerank").addEventListener("click", function(){ startMainRanking(); window.scrollTo({top:0}); });
+  $("toggleOthers").addEventListener("click", function(){ contactExpanded.Others = !contactExpanded.Others; renderContact(); });
+  $("toggleRejects").addEventListener("click", function(){ contactExpanded.Rejects = !contactExpanded.Rejects; renderContact(); });
+  $("contactSections").addEventListener("click", function(e){
+    var t = e.target;
+    var more = t && t.getAttribute && t.getAttribute("data-showmore");
+    var less = t && t.getAttribute && t.getAttribute("data-showless");
+    if(more){ contactShow[more] = (contactShow[more] || CONTACT_PAGE) + CONTACT_PAGE; renderContact(); }
+    if(less){ contactShow[less] = CONTACT_PAGE; renderContact(); }
+  });
+  $("contactSections").addEventListener("change", function(e){
+    var cb = e.target;
+    if(!cb || cb.type!=="checkbox") return;
+    var id = cb.getAttribute("data-cid");
+    var item = null;
+    ranked.forEach(function(it){ if(String(it.id)===String(id)) item = it; });
+    if(!item) return;
+    if(cb.checked) selectSet[item.id] = true; else delete selectSet[item.id];
+    // Re-render so the photo moves between the Selects and Others sections, preserving expanded / show-more state
+    renderContact();
+  });
+  $("btnUndoTop").addEventListener("click", function(){ if(stage==="dupe") dupeUndo(); else undo(); });
+  $("btnRestartTop").addEventListener("click", function(){
+    if(stage==="dupe"){ startDupeStage(); }
+    else if(pool.length){ startMainRanking(); }
+    window.scrollTo({top:0});
+  });
+  $("btnAgain").addEventListener("click", function(){ startMainRanking(); window.scrollTo({top:0,behavior:"smooth"}); });
+  function newFolder(){
+    loadToken++;
+    setLoadStatus(null);
+    items.forEach(function(it){ try{ URL.revokeObjectURL(it.url); }catch(e){} });
+    items=[]; ranked=[]; rejected=[]; order=[]; history=[]; picks=0; finished=false; skippedRaw=0;
+    stage="idle"; pool=[]; dupeBatches=[]; ungroupedItems=[];
+    dupeWinners=[]; dupeLosers=[]; dupePulled=[]; dupeHistory=[]; dupeBatchRecords=[]; lastSort=null;
+    contactExpanded={Others:false,Rejects:false}; contactShow={Selects:CONTACT_PAGE,Others:CONTACT_PAGE,Rejects:CONTACT_PAGE};
+    dupeCurrent=null; dupePivot=null; dupeLeftItem=null; dupeRightItem=null;
+    selectSet={}; contactConfirmed=false;
+    analysisQueue.length = 0;
+    sourceDirHandle=null; sourceDirName=""; sortBusy=false;
+    failedRaws=[]; fallbackDismissed=false; fallbackBusy=false; fallbackAttempted=false; fallbackNote="";
+    show("empty"); updateStats(); window.scrollTo({top:0});
+  }
+  $("btnNewTop").addEventListener("click", newFolder);
+  $("btnNew2").addEventListener("click", newFolder);
+
+  $("toggleList").addEventListener("click", function(){
+    $("toggleList").classList.add("on"); $("toggleTiers").classList.remove("on");
+    $("rlist").classList.remove("hidden"); $("tierboard").classList.add("hidden");
+  });
+  $("toggleTiers").addEventListener("click", function(){
+    $("toggleTiers").classList.add("on"); $("toggleList").classList.remove("on");
+    $("tierboard").classList.remove("hidden"); $("rlist").classList.add("hidden");
+  });
+  $("btnTxt").addEventListener("click", downloadTxt);
+  $("btnCsv").addEventListener("click", downloadCsv);
+  $("btnSuccessTxt").addEventListener("click", downloadTxt);
+  $("btnSuccessCsv").addEventListener("click", downloadCsv);
+  $("btnSuccessNew").addEventListener("click", newFolder);
+  $("btnSuccessBack").addEventListener("click", function(){ renderResults(); renderSortPanel(); show("results"); window.scrollTo({top:0}); });
+  $("btnCopy").addEventListener("click", function(){
+    var txt = exportText();
+    function done(){ $("copyMsg").textContent = "Copied — paste it anywhere."; }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(done, function(){ $("copyMsg").textContent = "Copy was blocked by the browser — use Download instead."; });
+    } else { $("copyMsg").textContent = "Copy isn't available here — use Download instead."; }
+  });
+
+  document.addEventListener("keydown", function(e){
+    if(!$("viewDupe").classList.contains("hidden")){
+      if(e.key==="ArrowLeft"){ e.preventDefault(); dupePick(dupeLeftItem); }
+      else if(e.key==="ArrowRight"){ e.preventDefault(); dupePick(dupeRightItem); }
+      else if(e.key==="t"||e.key==="T"){ dupeTie(); }
+      else if(e.key==="u"||e.key==="U"){ dupeUndo(); }
+      return;
+    }
+    if($("viewDuel").classList.contains("hidden")) return;
+    if(e.key==="ArrowLeft"){ e.preventDefault(); pick(leftItem); }
+    else if(e.key==="ArrowRight"){ e.preventDefault(); pick(rightItem); }
+    else if(e.key==="t"||e.key==="T"){ pickTie(); }
+    else if(e.key==="u"||e.key==="U"){ undo(); }
+  });
+
+  if(!FS_SUPPORTED) $("browserNotice").classList.add("show");
+  show("empty");
+})();
+</script>
+</body>
+</html>
