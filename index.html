@@ -267,7 +267,7 @@
 
   <!-- Non-Chromium / no folder-write support notice -->
   <div class="browsernotice" id="browserNotice" role="alert">
-    <b>This browser can't sort files into real folders.</b> Sorting your ranked files directly into <b>Selects</b>, <b>Rejects</b> and <b>Others</b> folders on your computer needs Chrome, Edge, or another Chromium-based browser. You can still rank everything here as normal — at the end you'll be offered a ZIP download with the sorted folders inside instead. Nothing is uploaded either way.
+    <b>This browser can't sort files into real folders.</b> That needs Chrome or Edge. You can still rank here — at the end you'll get a ZIP with the sorted folders inside. Nothing is uploaded.
   </div>
 
   <!-- Stats / progress -->
@@ -296,7 +296,7 @@
   <div class="fallbackbar" id="fallbackBar" role="alert">
     <h3 id="fallbackTitle">Some files couldn't be previewed</h3>
     <p id="fallbackText"></p>
-    <p class="warn">Conversion is optional, and it is slow. Instead of reading a ready-made preview, it has to decode the image data left inside each file, so plan on several seconds per file at best — and a minute or more each for large files. A batch can take a long while, and this tab may feel sluggish until it finishes. Converted previews are a plain rendering, so colours and contrast can look flatter than your camera's own JPEGs. Adding converted files also restarts the ranking from the beginning. Everything happens on this device — nothing is uploaded.</p>
+    <p class="warn">Conversion is optional and slow — seconds to a minute or more per file, colours can look flatter, and adding converted files restarts from the beginning. Nothing is uploaded.</p>
     <div class="row">
       <button class="btn primary small" id="btnConvert" type="button">Convert them for preview</button>
       <button class="btn ghost small" id="btnSkipConvert" type="button">Not now — rank without them</button>
@@ -312,7 +312,7 @@
       <button class="btn primary small" id="btnResume" type="button">Resume ranking</button>
       <button class="btn small" id="btnDiscardSave" type="button">Start fresh — discard save</button>
     </div>
-    <p style="margin-top:10px;font-size:12.5px">Saved locally in this browser only (localStorage), keyed to this folder's file list — names, sizes and dates. Nothing is uploaded. If the folder changes, the save won't match and a fresh ranking starts.</p>
+    <p style="margin-top:10px;font-size:12.5px">Saved in this browser only, keyed to this folder's file list. Nothing is uploaded; if the folder changes, the save won't match.</p>
   </div>
 
   <!-- EMPTY STATE -->
@@ -338,7 +338,7 @@
     <div class="drop" id="dropzone">
       <div style="font-size:34px" aria-hidden="true">🖼️</div>
       <h1>Rank your pictures,<br>one face-off at a time.</h1>
-      <p class="lede">Point this at a folder on your computer. You'll be shown two pictures at a time — click the one you prefer — and it keeps going until every picture is ranked from top to bottom.</p>
+      <p class="lede">Point this at a folder on your computer. Filter out the bad shots, cull the duplicates, then rank what's left in head-to-head duels.</p>
       <div class="actions">
         <button class="btn primary" id="btnFolder" type="button">📁 &nbsp;Choose a folder</button>
         <button class="btn" id="btnFiles" type="button">Choose individual images</button>
@@ -348,9 +348,9 @@
       <div class="error" id="loadError" role="alert"></div>
     </div>
     <div class="steps">
-      <div class="step"><div class="n">STEP 1</div><h3>Set your Selects target, then pick a folder</h3><p>Choose how many Selects you want at the top of this page (20, say). Any folder of JPG, PNG, WebP, GIF or SVG images — camera RAW files too (CR2, CR3, NEF, ARW, DNG, RAF and more). For RAW, the full-size JPEG preview inside the file is what you rank, under the RAW filename. If a file has no embedded preview, you'll be told how many were left out and offered an optional conversion to include them — it's slow, so it's never done without asking. Subfolders are included. Works best with 5–100 pictures.</p></div>
-      <div class="step"><div class="n">STEP 2</div><h3>One at a time, duplicates, quality filter, then rank in fresh pairs</h3><p>First a single-photo cull — one photo at a time: swipe right or press Keep (→) to keep it, swipe left or press Reject (←) to put it in Rejects. Then a quality-filter review: photos flagged with a serious issue (closed eyes, badly soft focus, severe exposure) are listed by reason in a review pile — pull any back, or continue and they go to Others. Seeding uses the quality scores so round 1 pairs strongest vs weakest. For a folder bigger than twice your Selects target, the duel is Top-K in three stages: (1) knockout fresh pairs down to 2× your target, losers to Others for now; (2) an exact merge-sort ranking of only those survivors; (3) a wildcard rescue — photos that lost only to a top-10 winner each get one duel against the current cutoff photo, and a winner is slotted into the top set properly. Folders at or under 2× the target are just ranked in full. In the duel, Lock in as Select (S left / L right) puts a photo straight into Selects with no more comparisons; A / K reject; T ties; U undoes. Progress is saved in this browser, keyed to the folder, so you can close the tab and resume. The next pair is preloaded while you decide. The progress bar at the top stays on screen the whole time. Next, shots of the same angle or moment — grouped by EXIF capture time within the window you set, checked against how the photos actually look — are culled in quick head-to-head batches, so only the best of each angle goes forward. A photo grouped by mistake can be pulled out with its “This is not a duplicate” button. Then the main ranking is a merge sort in fresh pairs: you are shown two different photos side by side (A vs B, then C vs D), the winner ranks above the other, and then the sorted pairs are merged the same way (winner of A/B vs winner of C/D, then the next two, and so on) until one full order remains. No photo is discarded for losing a pair — the loser simply ranks below the winner and stays in the order. Nothing goes to Others during ranking; Others is only what falls below your Selects target once the final order is done. The Reject button under either picture is the only way a photo leaves the ranking, straight into Rejects. Every photo is also checked on this device for closed eyes, soft focus and exposure problems, flagged in plain words under the photo — a warning only, never an automatic reject.</p></div>
-      <div class="step"><div class="n">STEP 3</div><h3>Check the contact sheet, then sort</h3><p>Before anything is moved, you review a contact sheet in ranked order: Selects stay fully open at the top showing every photo — they never collapse or paginate — while Others and Rejects are collapsed, expand either and use Show more to see further rows there. Tick or untick any photo to adjust the set — drop below the target and you'll be prompted to pull more in from Others. Only when you confirm do the files get sorted into Selects / Rejects / Others folders, and afterwards a success screen shows the counts per group and a breakdown of why photos were rejected (closed eyes, focus, exposure, duplicates of the same angle, and manual rejects). The same statistics are in the text / CSV downloads.</p></div>
+      <div class="step"><div class="n">STEP 1</div><h3>Set your Selects target, then pick a folder</h3><p>Any folder of JPG, PNG, WebP, GIF or SVG images — camera RAW too, ranked by its embedded JPEG preview. Subfolders included. Files with no preview are left out unless you choose to convert them.</p></div>
+      <div class="step"><div class="n">STEP 2</div><h3>Quality filter, duplicates, single-photo cull, then the Top-K duels</h3><p><b>Quality filter</b> — seriously flagged photos (closed eyes, bad focus, severe exposure) wait in a review pile; pull any back, or they go to Others.<br><b>Duplicates</b> — same-angle batches go head-to-head; only the best of each angle goes forward.<br><b>Single-photo cull</b> — one at a time: swipe right / Keep (→) to keep, swipe left / Reject (←) to reject.<br><b>Duels</b> — Top-K: knockout pairs down to 2× your target (losers to Others for now), merge-sort only those survivors, then a wildcard rescue for photos beaten only by a top-10 winner. Seeded strongest vs weakest. Progress saves in this browser — close the tab and resume anytime.</p></div>
+      <div class="step"><div class="n">STEP 3</div><h3>Check the contact sheet, then sort</h3><p>Review the ranked contact sheet — Selects fully shown, Others and Rejects collapsed. Tick or untick to adjust, then confirm to sort into Selects / Others / Rejects folders.</p></div>
     </div>
   </section>
 
@@ -358,7 +358,7 @@
   <section id="viewDuel" class="hidden">
     <div class="duel-head">
       <h2>Which do you prefer?</h2>
-      <p id="duelSub">Fresh pair — pick the better photo. The winner ranks above the other; both stay in the ranking.</p>
+      <p id="duelSub">Fresh pair — pick the better photo.</p>
     </div>
     <div class="arena">
       <div class="side">
@@ -397,7 +397,7 @@
     </div>
   </section>
 
-  <!-- DUPLICATE BATCH STATE (stage 1) -->
+  <!-- DUPLICATE BATCH STATE (stage 2) -->
   <section id="viewDupe" class="hidden">
     <div class="duel-head">
       <h2>Same angle — pick the best one</h2>
@@ -427,7 +427,7 @@
       <button class="btn ghost" id="btnDupeUndo" type="button">↩ Undo last pick</button>
     </div>
     <p class="keys">Keyboard: <kbd>←</kbd> left &nbsp;·&nbsp; <kbd>→</kbd> right &nbsp;·&nbsp; <kbd>T</kbd> tie &nbsp;·&nbsp; <kbd>U</kbd> undo</p>
-    <p style="text-align:center;color:var(--muted);font-size:13px;margin:10px auto 0;max-width:640px">These photos were grouped as the same angle or moment. Only the winner of each batch goes through to the main ranking — the rest are set aside as duplicates (they end up in Others). If a photo was grouped by mistake, use its “This is not a duplicate” button to put it back as its own photo in the main ranking.</p>
+    <p style="text-align:center;color:var(--muted);font-size:13px;margin:10px auto 0;max-width:640px">Same angle or moment. Only each batch's winner goes forward — the rest go to Others. Grouped by mistake? Use its “This is not a duplicate” button.</p>
 
     <div class="sofar">
       <h3>This batch — best first</h3>
@@ -435,7 +435,7 @@
     </div>
   </section>
 
-  <!-- SINGLE-PHOTO CULL (swipe / buttons / keys, before duplicates) -->
+  <!-- SINGLE-PHOTO CULL (stage 3: swipe / buttons / keys, after duplicates) -->
   <section id="viewCull" class="hidden">
     <div class="duel-head">
       <h2>Quick cull — one photo at a time</h2>
@@ -455,20 +455,20 @@
     <p class="keys">Keyboard: <kbd>→</kbd> Keep &nbsp;·&nbsp; <kbd>←</kbd> Reject &nbsp;·&nbsp; <kbd>U</kbd> Undo</p>
   </section>
 
-  <!-- QUALITY AUTO-FILTER REVIEW (pre-ranking, alongside duplicates) -->
+  <!-- QUALITY AUTO-FILTER REVIEW (stage 1, pre-ranking) -->
   <section id="viewFilter" class="hidden">
     <div class="duel-head">
       <h2>Quality filter — review pile</h2>
       <p id="filterSub"></p>
     </div>
     <div class="contactbar" id="filterBar" role="status"></div>
-    <p style="font-size:14px;color:var(--muted);line-height:1.55;margin:0">These photos were flagged on this device with a serious issue — closed eyes, badly soft / out of focus, severely under-exposed, or over-exposed / blown highlights. They have <b>not</b> been deleted and are <b>not</b> Rejects. If you continue, they go to <b>Others</b> and skip the main ranking. Pull any photo back if the flag is wrong or you want it ranked anyway — it will be seeded into the main ranking like the rest.</p>
+    <p style="font-size:14px;color:var(--muted);line-height:1.55;margin:0">Flagged with a serious issue — closed eyes, badly soft focus, or severe exposure. Not deleted, not Rejects: continue and they go to <b>Others</b>, skipping the rest. Pull any back to keep it in the running.</p>
     <div class="filter-grid" id="filterGrid"></div>
     <div class="exportbar">
-      <button class="btn primary" id="btnFilterContinue" type="button">Continue — filtered photos go to Others, rank the rest</button>
+      <button class="btn primary" id="btnFilterContinue" type="button">Continue — filtered photos go to Others, carry on with the rest</button>
       <button class="btn" id="btnFilterPullAll" type="button">Pull all back into ranking</button>
     </div>
-    <p style="color:var(--muted);font-size:13px;margin:10px 0 0">Counts by reason are shown above — a photo can have more than one flag, so reason counts can add up to more than the number of photos.</p>
+    <p style="color:var(--muted);font-size:13px;margin:10px 0 0">A photo can have more than one flag, so reason counts can add up to more than the number of photos.</p>
   </section>
 
   <!-- CONTACT SHEET STATE (review before sorting) -->
@@ -570,7 +570,7 @@
     <div class="statgrid" id="successStats"></div>
     <div class="panel" id="rejectPanel">
       <h3>Why photos were rejected — summary for this folder</h3>
-      <p class="intro">This is a summary of why a bunch of photos in this folder ended up rejected, based on the quality flags already computed for each photo on this device (closed eyes, focus and exposure). Flags are warnings only — a photo can have more than one flag, so the counts below can add up to more than the number of Rejects. Photos with no flag were rejected manually, with no detected issue.</p>
+      <p class="intro">From the quality flags computed on this device. A photo can have more than one flag, so counts can exceed the number of Rejects; photos with no flag were rejected manually.</p>
       <div id="rejectReasons"></div>
     </div>
     <div id="dupeWarning"></div>
@@ -871,20 +871,12 @@
         if(lr && lr[mergeL]) preloadItem(lr[mergeL]);
         if(rr && rr[mergeR]) preloadItem(rr[mergeR]);
       }
-      if(stage==="cull"){
-      $("statPlaced").textContent = (cullIdx) + " of " + cullList.length + " culled · " + cullRejected.length + " rejected";
-      pct = cullList.length ? Math.round(cullIdx/cullList.length*25) : 0;
-      stageLabel = "Step 1 — Single-photo cull (one at a time)";
-      label = "Photo " + Math.min(cullIdx+1,cullList.length) + " of " + cullList.length;
-      detail = "<b>" + cullIdx + " of " + cullList.length + "</b> photos culled · <b>" + cullRejected.length + "</b> rejected · kept photos go forward to duplicates, quality filter and ranking.";
-    } else if(stage==="filter"){
-      $("statPlaced").textContent = filteredOut.length + " in the quality-filter review pile";
-      pct = 50;
-      stageLabel = "Pre-ranking — Quality filter review";
-      label = filteredOut.length + " photos in the review pile";
-      detail = "<b>" + filteredOut.length + "</b> photos flagged with a serious quality issue. Pull any back, or continue — filtered photos go to Others and skip the main ranking.";
-    } else if(stage==="dupe"){
+      if(stage==="dupe"){
         for(var k=dupeQ;k<Math.min(dupeQ+3,(dupeCur||[]).length);k++) preloadItem(dupeCur[k]);
+      }
+      if(stage==="cull"){
+        if(cullList[cullIdx+1]) preloadItem(cullList[cullIdx+1]);
+        if(cullList[cullIdx+2]) preloadItem(cullList[cullIdx+2]);
       }
     }catch(e){}
   }
@@ -916,7 +908,7 @@
     try{ var raw = localStorage.getItem(sessionKey); if(raw){ pendingResume = JSON.parse(raw); } }catch(e){}
     var rb = $("resumeBar");
     if(pendingResume && (pendingResume.picks>0 || pendingResume.locked.length || pendingResume.rejected.length || pendingResume.finished)){
-      $("resumeText").textContent = "Saved " + (pendingResume.savedAt ? new Date(pendingResume.savedAt).toLocaleString() : "earlier") + " — " + (pendingResume.picks||0) + " picks made, " + ((pendingResume.locked||[]).length) + " locked-in Selects, " + ((pendingResume.rejected||[]).length) + " rejects. Resume keeps the ranking, rejects, locked Selects and progress; starting fresh discards it.";
+      $("resumeText").textContent = "Saved " + (pendingResume.savedAt ? new Date(pendingResume.savedAt).toLocaleString() : "earlier") + " — " + (pendingResume.picks||0) + " picks made, " + ((pendingResume.locked||[]).length) + " locked-in Selects, " + ((pendingResume.rejected||[]).length) + " rejects.";
       if(rb) rb.classList.add("show");
     } else if(rb){ rb.classList.remove("show"); }
   }
@@ -1009,9 +1001,9 @@
   function recordBeat(winner, loser){ if(!winner||!loser) return; (koBeat[winner.id] = koBeat[winner.id]||[]).push(loser); }
   function topKText(){
     var K = effK(), cap = 2*K;
-    if(topKStage==="ko") return "Top-K Stage 1 of 3 — Knockout: " + aliveCount() + " photos still in, playing down to " + cap + " (2 × your " + selectsTarget + " Selects). Winners advance, losers go to Others for now.";
-    if(topKStage==="wildcard") return "Top-K Stage 3 of 3 — Wildcard rescue: candidate " + Math.min(wcIdx+1, wcTotal) + " of " + wcTotal + " — each lost only to a top-10 photo and gets one duel against the current #" + K + ". Win and it is slotted into the top " + K + " properly.";
-    return "Top-K Stage 2 of 3 — Ranking the top " + Math.min(cap, pool.length||cap) + ": exact merge-sort order for these photos only. Top " + K + " become Selects.";
+    if(topKStage==="ko") return "Top-K Stage 1 of 3 — Knockout: " + aliveCount() + " still in, playing down to " + cap + " (2 × your " + selectsTarget + " Selects). Losers go to Others for now.";
+    if(topKStage==="wildcard") return "Top-K Stage 3 of 3 — Wildcard rescue: candidate " + Math.min(wcIdx+1, wcTotal) + " of " + wcTotal + " — each lost only to a top-10 photo; beat the current #" + K + " to be slotted into the top " + K + ".";
+    return "Top-K Stage 2 of 3 — Ranking the top " + Math.min(cap, pool.length||cap) + ": merge-sort order for these photos only. Top " + K + " become Selects.";
   }
   function aliveCount(){ return koNextArr.length + Math.max(0, koRoundArr.length - koPairIdx*2); }
 
@@ -1060,21 +1052,33 @@
     var poolEst = pool.length || (ungroupedItems.length + dupeBatches.length + dupePulled.length);
     var totalWork = groupedTotal + poolEst;
     if(!totalWork) totalWork = items.length;
-    if(stage==="dupe"){
+    if(stage==="filter"){
+      $("statPlaced").textContent = filteredOut.length + " in the quality-filter review pile";
+      pct = 5;
+      stageLabel = "Step 1 of 4 — Quality filter review";
+      label = filteredOut.length + " photos in the review pile";
+      detail = "<b>" + filteredOut.length + "</b> photos flagged with a serious quality issue. Pull any back, or continue — the rest go to Others.";
+    } else if(stage==="cull"){
+      $("statPlaced").textContent = cullIdx + " of " + cullList.length + " culled · " + cullRejected.length + " rejected";
+      pct = cullList.length ? 40 + Math.round(cullIdx/cullList.length*25) : 40;
+      stageLabel = "Step 3 of 4 — Single-photo cull (one at a time)";
+      label = "Photo " + Math.min(cullIdx+1,cullList.length) + " of " + cullList.length;
+      detail = "<b>" + cullIdx + " of " + cullList.length + "</b> culled · <b>" + cullRejected.length + "</b> rejected · kept photos go to the duels.";
+    } else if(stage==="dupe"){
       $("statPlaced").textContent = "Duplicate batch " + Math.min(dupeIdx+1, dupeBatches.length) + " of " + dupeBatches.length + " · " + dupeWinners.length + (dupeWinners.length===1 ? " winner" : " winners") + " through";
       var dupeDone = dupeWinners.length + dupeLosers.length + dupePulled.length + (dupeRanked ? dupeRanked.length : 0);
       if(dupeDone > groupedTotal) dupeDone = groupedTotal;
-      pct = totalWork ? Math.round(dupeDone / totalWork * 100) : 0;
-      stageLabel = hasDupes ? "Step 1 of 2 — Culling duplicates" : "Culling duplicates";
+      pct = totalWork ? 5 + Math.round(dupeDone / totalWork * 35) : 5;
+      stageLabel = "Step 2 of 4 — Duplicate / same-angle batches";
       label = "Batch " + Math.min(dupeIdx+1, dupeBatches.length) + " of " + dupeBatches.length;
       var batchesDone = Math.max(0, dupeIdx);
-      detail = "<b>" + dupeDone + " of " + groupedTotal + "</b> duplicate photos sorted · <b>" + batchesDone + " of " + dupeBatches.length + "</b> batches done · <b>" + picks + "</b> picks so far — the main ranking of <b>" + poolEst + "</b> photos comes next. Overall: <b>" + pct + "%</b> of all the ranking work.";
+      detail = "<b>" + dupeDone + " of " + groupedTotal + "</b> duplicate photos sorted · <b>" + batchesDone + " of " + dupeBatches.length + "</b> batches done · then the single-photo cull.";
     } else if(stage==="contact"){
       $("statPlaced").textContent = ranked.length + " of " + (pool.length || ranked.length) + " placed" + (rejected.length ? " · " + rejected.length + " rejected" : "");
       pct = 100;
       stageLabel = "Ranking complete";
       label = "All photos ranked — check your Selects";
-      detail = "<b>" + ranked.length + "</b> photos ranked in <b>" + picks + "</b> picks" + (rejected.length ? " · <b>" + rejected.length + "</b> rejected" : "") + (dupeLosers.length ? " · <b>" + dupeLosers.length + "</b> duplicates set aside" : "") + ". Nothing left to rank — review the contact sheet below.";
+      detail = "<b>" + ranked.length + "</b> photos ranked in <b>" + picks + "</b> picks. Review the contact sheet below.";
     } else if(stage==="done"){
       var poolTotalDone = pool.length || items.length;
       $("statPlaced").textContent = ranked.length + " of " + poolTotalDone + " placed" + (rejected.length ? " · " + rejected.length + " rejected" : "");
@@ -1092,12 +1096,10 @@
       // comparisons. Dupe work is counted in the same pick units
       // approximately by its photo count, so the bar only moves forward.
       var mainEst = totalEstimated > 0 ? totalEstimated : Math.max(poolTotal, 1);
-      var overallWork = (hasDupes ? groupedTotal : 0) + mainEst;
-      var overallDone = (hasDupes ? groupedTotal : 0) + Math.min(picks, mainEst);
-      pct = finished ? 100 : (overallWork ? Math.min(99, Math.round(overallDone / overallWork * 100)) : 0);
+      pct = finished ? 100 : Math.min(99, 65 + Math.round(Math.min(picks, mainEst) / mainEst * 34));
       if(finished) pct = 100;
       var picksLeft = totalEstimated > 0 ? Math.max(0, totalEstimated - picks) : 0;
-      stageLabel = hasDupes ? "Step 2 of 2 — Main ranking (fresh pairs, merge sort)" : "Main ranking (fresh pairs, merge sort)";
+      stageLabel = "Step 4 of 4 — Head-to-head ranking (Top-K duels)";
       if(finished){
         label = "All " + poolTotal + " photos ranked";
       } else if(typeof topKStage!=="undefined" && topKStage==="ko"){
@@ -1111,12 +1113,10 @@
       } else {
         label = "Ranking…";
       }
-      detail = "<b>" + inOrder + " of " + poolTotal + "</b> photos in the ranking — every photo stays in the order, losers rank below winners" +
+      detail = "<b>" + inOrder + " of " + poolTotal + "</b> photos in the ranking · <b>" + picks + "</b> picks so far" +
+        (picksLeft && !finished ? " · about <b>" + picksLeft + "</b> left" : "") +
         (rejected.length ? " · <b>" + rejected.length + "</b> rejected" : "") +
-        " · <b>" + picks + "</b> picks so far" +
-        (picksLeft && !finished ? " · about <b>" + picksLeft + "</b> picks left (estimate)" : "") +
-        (hasDupes ? " · duplicates already culled" : "") +
-        ". Nothing goes to Others until the final top <b>" + selectsTarget + "</b> cutoff.";
+        ". Below the top <b>" + selectsTarget + "</b> cutoff goes to Others.";
       if(finished) detail = "<b>" + ranked.length + " of " + poolTotal + "</b> photos ranked · <b>" + picks + "</b> picks in total. Ranking finished.";
       else if(typeof topKStage!=="undefined" && (topKStage==="ko" || topKStage==="wildcard")) detail = topKText() + " · <b>" + picks + "</b> picks so far" + (koLosers.length ? " · <b>" + koLosers.length + "</b> in Others from the knockout" : "") + ".";
       else if(koLosers.length) detail = topKText() + " " + detail;
@@ -1216,7 +1216,7 @@
     skippedRaw = skipped;
     if(built.length===0){
       showError(rawTotal>0
-        ? "Found " + rawTotal + (rawTotal===1 ? " RAW file" : " RAW files") + ", but none of them had an embedded JPEG preview to display. Most cameras embed one — files from a converter that strips previews won't work. You can try converting them below."
+        ? "Found " + rawTotal + (rawTotal===1 ? " RAW file" : " RAW files") + ", but none had an embedded JPEG preview to display. You can try converting them below."
         : "No usable images found there.");
       items = [];
       renderFallback();
@@ -1280,7 +1280,7 @@
       }
     }
     if(remaining.length && !converted.length){
-      fallbackNote = "None of them could be converted in this browser — what's left inside those files needs a full RAW decoder rather than a stored preview. Re-saving them in Adobe DNG Converter or Lightroom with a full-size JPEG preview, or exporting JPEG copies and ranking those, will work.";
+      fallbackNote = "None could be converted here — those files need a full RAW decoder. Re-save them with a full-size JPEG preview (Adobe DNG Converter / Lightroom), or export JPEG copies and rank those.";
     } else if(remaining.length && converted.length){
       fallbackNote += " The rest need a full RAW decoder — re-saving them in Adobe DNG Converter or Lightroom with a full-size JPEG preview, or exporting JPEG copies, will let them load here.";
     }
@@ -1501,13 +1501,13 @@
     }
     if(token !== loadToken) return;
     startAnalysisQueue();
-    if(pendingResume){ /* user chooses via resume bar; cull starts fresh if they discard, resume restores saved state */ }
-    startCullStage();
+    if(pendingResume){ /* user chooses via resume bar; a fresh run starts at the quality filter if they discard, resume restores saved state */ }
+    startFilterStage();
   }
   /* ---------- Single-photo cull pass ---------- */
   function startCullStage(){
-    stage = "cull"; cullList = items.slice().sort(function(a,b){ return (a.time||0)-(b.time||0); });
-    cullIdx = 0; cullRejected = []; cullHistory = []; activeItems = null;
+    stage = "cull"; cullList = (pool.length ? pool.slice() : items.slice()).sort(function(a,b){ return (a.time||0)-(b.time||0); });
+    cullIdx = 0; cullRejected = []; cullHistory = [];
     show("cull"); renderCull(); updateStats();
   }
   function renderCull(){
@@ -1515,7 +1515,7 @@
     cullCurrent = cullList[cullIdx];
     $("cullImg").src = cullCurrent.url; $("cullImg").alt = cullCurrent.name;
     $("cullName").textContent = cullCurrent.name;
-    $("cullSub").innerHTML = "Photo <b>" + (cullIdx+1) + " of " + cullList.length + "</b> · <b>" + cullRejected.length + "</b> rejected so far · kept photos go forward to duplicates, quality filter and the head-to-head ranking";
+    $("cullSub").innerHTML = "Photo <b>" + (cullIdx+1) + " of " + cullList.length + "</b> · <b>" + cullRejected.length + "</b> rejected so far · kept photos go forward to the head-to-head ranking";
     renderQBox($("cullQ"), cullCurrent);
     if(cullList[cullIdx+1]) preloadItem(cullList[cullIdx+1]);
     if(cullList[cullIdx+2]) preloadItem(cullList[cullIdx+2]);
@@ -1535,11 +1535,9 @@
     cullCurrent = null;
     var kept = cullList.filter(function(it){ return cullRejected.indexOf(it)<0; });
     if(kept.length===0){ showError("Every photo was rejected in the cull — nothing left to rank. Undo a reject or load a new folder."); show("cull"); return; }
-    if(kept.length===1){ activeItems = kept; pool = kept.slice(); startFilterStage(); return; }
     activeItems = kept;
-    buildBatches();
-    if(dupeBatches.length){ startDupeStage(); }
-    else { pool = kept.slice(); startFilterStage(); }
+    pool = kept.slice();
+    startMainRanking();
   }
   /* ---------- Quality auto-filter review ---------- */
   function waitForQuality(list){
@@ -1559,7 +1557,7 @@
     filterPoolAll = basePool.slice();
     await waitForQuality(basePool);
     var cands = basePool.filter(isSevere);
-    if(!cands.length){ filteredOut = []; pool = basePool; startMainRanking(); return; }
+    if(!cands.length){ filteredOut = []; pool = basePool; proceedAfterFilter(); return; }
     filteredOut = cands.slice();
     renderFilter(); show("filter"); updateStats();
   }
@@ -1568,7 +1566,7 @@
     filteredOut.forEach(function(it){ severeReasons(it).forEach(function(r){ counts[r]=(counts[r]||0)+1; }); });
     var parts = Object.keys(counts).map(function(k){ return "<b>"+counts[k]+"</b> "+esc(k.toLowerCase()); }).join(" · ");
     $("filterSub").innerHTML = "<b>" + filteredOut.length + "</b> of " + filterPoolAll.length + " photos flagged with a serious quality issue";
-    $("filterBar").innerHTML = filteredOut.length ? ("Filtered: <b>"+filteredOut.length+"</b> photos — "+parts) : "No photos left in the filter pile — all pulled back. Continue to rank everything.";
+    $("filterBar").innerHTML = filteredOut.length ? ("Filtered: <b>"+filteredOut.length+"</b> photos — "+parts) : "Pile empty — all pulled back. Continue with everything.";
     $("filterGrid").innerHTML = filteredOut.map(function(it){
       return '<div class="filter-card"><img src="'+it.url+'" alt=""><div class="fmeta"><span class="fname">'+esc(it.name)+'</span>'+flagsHTML(it)+'<button class="btn small" type="button" data-pullback="'+it.id+'">Pull back into ranking</button></div></div>';
     }).join("") || '<p style="color:var(--muted)">Pile is empty.</p>';
@@ -1578,11 +1576,19 @@
     pool = filterPoolAll.filter(function(it){ return keptOut.indexOf(it)<0; });
     filteredOut = keptOut;
     if(pool.length===0){ showError("Everything was filtered out — pull at least one photo back to rank."); return; }
-    if(pool.length===1){ ranked = pool.slice(); stage="main"; finish(); return; }
-    saveProgress(); startMainRanking();
+    saveProgress(); proceedAfterFilter();
+  }
+  /* After the quality filter (stage 1): group the survivors into
+     same-angle batches for the duplicate stage (stage 2); when there are
+     no batches, go straight to the single-photo cull (stage 3). */
+  function proceedAfterFilter(){
+    activeItems = pool.slice();
+    buildBatches();
+    if(dupeBatches.length){ startDupeStage(); }
+    else { startCullStage(); }
   }
 
-  /* ---------- Stage 1: mini head-to-head ranking inside each batch ------- */
+  /* ---------- Stage 2: mini head-to-head ranking inside each batch ------- */
   function dupeSnapshot(){
     return {
       idx:dupeIdx, cur:dupeCur.slice(), rankedIn:dupeRanked.slice(), q:dupeQ,
@@ -1688,7 +1694,7 @@
   }
   function finishDupeStage(){
     pool = dupeWinners.concat(dupePulled, ungroupedItems);
-    startFilterStage();
+    startCullStage();
   }
   /* "This is not a duplicate": pull the photo out of this batch entirely.
      It goes back into the main ranking as its own standalone photo. */
@@ -1740,13 +1746,15 @@
      pairs the same way (winner of A/B vs winner of C/D, then the two
      runners-up, …), round 3 merges groups of 4, and so on until one run
      remains: the full ranking, best first.
-     A photo that loses a pair is NEVER discarded and NEVER sent to
-     Others during ranking — it simply ranks below the winner and stays
-     in the order, exactly as in the A/B/C/D example: A beats B, D beats
-     C, A beats D, then B vs D settles the rest, giving a 4-photo order.
-     Others is only created at the very end, as everything below the
-     top-N Selects cutoff on the contact sheet. The only way a photo
-     leaves the ranking early is the explicit Reject button. */
+     Within this merge sort, a photo that loses a pair is not discarded —
+     it simply ranks below the winner and stays in the order, exactly as
+     in the A/B/C/D example: A beats B, D beats C, A beats D, then B vs D
+     settles the rest, giving a 4-photo order. In Top-K mode this sort
+     only runs on the knockout survivors: knockout losers have already
+     gone to Others for now (the wildcard rescue can pull some back), and
+     everything below the top-N Selects cutoff ends up in Others on the
+     contact sheet. The only way a photo leaves the ranking early is the
+     explicit Reject button. */
   function estimateTotal(n){
     if(n <= 1) return 1;
     // Worst-case merge-sort comparisons: n*ceil(log2 n) - 2^ceil(log2 n) + 1
@@ -1800,7 +1808,7 @@
     stage = "main"; topKStage = "sort"; duelMode = "merge";
     seededOrder = false;
     order = seededOrderFn(list.slice());
-    var sn = $("seedNote"); if(sn) sn.textContent = seededOrder ? "Seeded from quality scores (focus, exposure, closed eyes): strongest vs weakest first, so the best photos don't knock each other out in round 1." : "";
+    var sn = $("seedNote"); if(sn) sn.textContent = seededOrder ? "Seeded from quality scores: strongest vs weakest first, so top photos don't meet in round 1." : "";
     mergeRuns = order.map(function(it){ return [it]; });
     mergeNext = [];
     mergeIdx = 0; mergeL = 0; mergeR = 0; mergeOut = [];
@@ -1915,7 +1923,7 @@
     wcCurrent = wcQueue[wcIdx];
     current = wcCurrent; pivot = ranked[effK()-1];
     renderTopKDuel2("Wildcard — lost only to a top-10 photo", "Currently #" + effK() + " — the cutoff",
-      "<b>Stage 3 of 3 — Wildcard rescue " + (wcIdx+1) + " of " + wcTotal + "</b> · This photo lost only to a top-10 winner. Beat the current <b>#" + effK() + "</b> and it swaps in and is slotted into the top " + effK() + " properly; lose and it stays in Others.");
+      "<b>Stage 3 of 3 — Wildcard rescue " + (wcIdx+1) + " of " + wcTotal + "</b> · Lost only to a top-10 winner. Beat the current <b>#" + effK() + "</b> to swap into the top " + effK() + "; lose and it stays in Others.");
   }
   function renderTopKDuel2(tagL, tagR, subHtml){
     var onLeft = Math.random() < 0.5;
@@ -1961,7 +1969,7 @@
     insMid = Math.floor((insLow + insHigh)/2);
     current = wcCurrent; pivot = insTarget[insMid];
     renderTopKDuel2("Wildcard — slotting into the top " + effK(), "Currently #" + (insMid+1) + " in the top " + effK(),
-      "<b>Stage 3 of 3 — Slotting the wildcard in</b> · It beat #" + effK() + ", so now it is compared against the top " + effK() + " to find its proper place. Win to move above this photo, lose to try the next one down.");
+      "<b>Stage 3 of 3 — Slotting the wildcard in</b> · It beat #" + effK() + " — now compared against the top " + effK() + " to find its place. Win to move above, lose to try the next one down.");
   }
   function wcOut(item, isLock){
     wcHistory.push(wcSnapshot());
@@ -2051,7 +2059,7 @@
     $("tagLeft").textContent = "Fresh pair";
     $("tagRight").textContent = "Fresh pair";
     var roundLabel = mergeRunSize === 1 ? "Round " + mergePass + " — pairs" : "Round " + mergePass + " — merging groups of " + mergeRunSize;
-    $("duelSub").innerHTML = "<b>" + roundLabel + "</b> · " + (koLosers.length ? "<b>Stage 2 of 3</b> — exact order for the " + order.length + " survivors only · " : "") + "Pick the better photo — winner ranks above the other, <b>both stay in the ranking</b> · <b>Top " + selectsTarget + " = Selects</b> at the end, the rest become Others only then";
+    $("duelSub").innerHTML = "<b>" + roundLabel + "</b> · " + (koLosers.length ? "<b>Stage 2 of 3</b> — ranking the " + order.length + " survivors · " : "") + "Pick the better photo · <b>Top " + selectsTarget + " = Selects</b>, the rest go to Others";
     renderQBoxes();
     renderStrip();
     preloadNextPair();
@@ -2273,7 +2281,7 @@
     bar.innerHTML = barHtml;
   }
   function renderContact(){
-    $("contactSub").innerHTML = "Photos in ranked order — <b>#1 first</b>. The top <b>" + selectsTarget + "</b> start ticked as Selects; #" + (selectsTarget+1) + " is the first of the Others. <b>Selects are fully shown below — every Select, never collapsed.</b> Others and Rejects are collapsed by default — expand them to check or pull more into Selects. Nothing is moved until you confirm.";
+    $("contactSub").innerHTML = "Ranked order, <b>#1 first</b>. The top <b>" + selectsTarget + "</b> start ticked as Selects. Tick or untick to adjust — nothing is moved until you confirm.";
     var g = contactGroups();
     renderContactSection("Selects", g.Selects, "gridSelects", "showbarSelects", "countSelects");
     renderContactSection("Others", g.Others, "gridOthers", "showbarOthers", "countOthers");
@@ -2473,13 +2481,13 @@
     var html = "";
     if(!stats.rejectsCount){
       html += '<p class="intro" style="margin:0">No photos were rejected in this folder, so there are no reject reasons to break down.</p>';
-      if(stats.duplicateTotal) html += reasonRow("Duplicate / same angle", stats.duplicateTotal + " non-winning duplicate(s) were set aside in the duplicate cull (they are in Others, not Rejects) — see the duplicate summary below", stats.duplicateTotal, "var(--others)", "in Others");
+      if(stats.duplicateTotal) html += reasonRow("Duplicate / same angle", stats.duplicateTotal + " non-winning duplicate(s) set aside in the duplicate cull — in Others, not Rejects", stats.duplicateTotal, "var(--others)", "in Others");
     } else {
       html += reasonRow("Closed eyes", "Flagged for closed eyes", stats.reasons.eyes);
       html += reasonRow("Soft / out of focus / blurry", "Flagged as soft or out of focus", stats.reasons.soft);
       html += reasonRow("Under-exposed", "Flagged as under-exposed", stats.reasons.under);
       html += reasonRow("Over-exposed / blown highlights", "Flagged as over-exposed / blown highlights", stats.reasons.over);
-      html += reasonRow("Duplicate / same angle", stats.duplicateTotal + " non-winning duplicate(s) were set aside in the duplicate cull (they are in Others, not Rejects) — see the duplicate summary below", stats.duplicateTotal, "var(--others)", "in Others");
+      html += reasonRow("Duplicate / same angle", stats.duplicateTotal + " non-winning duplicate(s) set aside in the duplicate cull — in Others, not Rejects", stats.duplicateTotal, "var(--others)", "in Others");
       html += reasonRow("No detected issue / rejected manually", "Rejected with no quality flag — a manual reject", stats.reasons.noIssue, "var(--muted)");
       Object.keys(stats.otherFlags).forEach(function(f){ html += reasonRow(f, "Other flag recorded for this photo", stats.otherFlags[f]); });
     }
@@ -2488,7 +2496,7 @@
     var big = stats.batches.filter(function(b){ return b.size >= 4; });
     var warnHtml = "";
     if(stats.duplicateTotal){
-      warnHtml += '<div class="warnbox"><b>' + stats.duplicateTotal + (stats.duplicateTotal===1 ? " reject was a duplicate" : " rejects were duplicates") + ' of the same angle</b> — ' + stats.duplicateTotal + ' non-winning duplicate' + (stats.duplicateTotal===1 ? "" : "s") + ' lost the duplicate-batch mini-ranking and were set aside to Others. Only the winning shot of each angle went into the main ranking.';
+      warnHtml += '<div class="warnbox"><b>' + stats.duplicateTotal + (stats.duplicateTotal===1 ? " reject was a duplicate" : " rejects were duplicates") + ' of the same angle</b> — ' + stats.duplicateTotal + ' non-winning duplicate' + (stats.duplicateTotal===1 ? "" : "s") + ' lost their duplicate batch and went to Others. Only the winning shot of each angle went into the main ranking.';
       if(big.length){
         warnHtml += '<br><b>Warning — lots of shots from the same angle:</b><ul>' + big.slice(0,5).map(function(b){
           var when = b.time ? " · " + new Date(b.time).toLocaleString() : "";
@@ -2529,18 +2537,18 @@
     var desc = $("sortDesc");
     var counts = {Selects:0, Others:0, Rejects:0};
     sortedEntries().forEach(function(e){ counts[e.group]++; });
-    var summary = "<b>" + counts.Selects + "</b> Selects (your target was the top <b>" + selectsTarget + "</b>) · <b>" + counts.Others + "</b> Others · <b>" + counts.Rejects + "</b> Rejects — using each file's original filename (RAW files keep their RAW names). Everything stays on this device; nothing is uploaded.";
+    var summary = "<b>" + counts.Selects + "</b> Selects · <b>" + counts.Others + "</b> Others · <b>" + counts.Rejects + "</b> Rejects — original filenames kept. Nothing is uploaded.";
     if(FS_SUPPORTED){
       $("btnSortFolders").classList.remove("hidden");
       $("btnZip").classList.remove("primary");
       desc.innerHTML = (sourceDirHandle
-        ? "This will create <b>Selects</b>, <b>Rejects</b> and <b>Others</b> folders inside <b>" + esc(sourceDirName || "the folder you picked") + "</b> and move each file into its group folder. "
-        : "Pick the folder to sort into — <b>Selects</b>, <b>Rejects</b> and <b>Others</b> subfolders will be created inside it and each file moved into its group folder. ") + summary;
+        ? "Creates <b>Selects</b>, <b>Rejects</b> and <b>Others</b> folders inside <b>" + esc(sourceDirName || "the folder you picked") + "</b> and moves each file into its group. "
+        : "Pick a folder — <b>Selects</b>, <b>Rejects</b> and <b>Others</b> subfolders are created inside it and each file moved into its group. ") + summary;
       $("btnSortFolders").textContent = sourceDirHandle ? "Sort into folders in “" + (sourceDirName || "picked folder") + "”" : "Pick a folder & sort into it";
     } else {
       $("btnSortFolders").classList.add("hidden");
       $("btnZip").classList.add("primary");
-      desc.innerHTML = "This browser can't write to real folders (that needs Chrome, Edge, or another Chromium browser), so instead you can download a <b>ZIP</b> containing <b>Selects</b>, <b>Rejects</b> and <b>Others</b> folders with the files sorted inside. " + summary;
+      desc.innerHTML = "This browser can't write to real folders, so download a <b>ZIP</b> with <b>Selects</b>, <b>Rejects</b> and <b>Others</b> folders inside. " + summary;
     }
     if(!sortBusy) $("sortStatus").textContent = "";
     $("btnSortFolders").disabled = sortBusy;
