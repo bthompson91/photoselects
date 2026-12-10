@@ -307,7 +307,7 @@
     <div class="steps">
       <div class="step"><div class="n">STEP 1</div><h3>Set your Selects target, then pick a folder</h3><p>Choose how many Selects you want at the top of this page (20, say). Any folder of JPG, PNG, WebP, GIF or SVG images — camera RAW files too (CR2, CR3, NEF, ARW, DNG, RAF and more). For RAW, the full-size JPEG preview inside the file is what you rank, under the RAW filename. If a file has no embedded preview, you'll be told how many were left out and offered an optional conversion to include them — it's slow, so it's never done without asking. Subfolders are included. Works best with 5–100 pictures.</p></div>
       <div class="step"><div class="n">STEP 2</div><h3>Cull duplicates first, then rank</h3><p>First, shots of the same angle or moment — grouped by EXIF capture time within the window you set, checked against how the photos actually look — are culled in quick head-to-head batches, so only the best of each angle goes forward. A photo grouped by mistake can be pulled out with its “This is not a duplicate” button. Then each remaining picture is placed in the main ranking using smart head-to-heads — about <span class="mono">log₂</span> picks per picture, not every possible pair. The Reject button under either picture takes it straight out of the running and into Rejects. Every photo is also checked on this device for closed eyes, soft focus and exposure problems, flagged in plain words under the photo — a warning only, never an automatic reject.</p></div>
-      <div class="step"><div class="n">STEP 3</div><h3>Check the contact sheet, then sort</h3><p>Before anything is moved, you review a contact sheet in ranked order: Selects stay open at the top, Others and Rejects are collapsed — expand either and use Show more to see further rows. Tick or untick any photo to adjust the set — drop below the target and you'll be prompted to pull more in from Others. Only when you confirm do the files get sorted into Selects / Rejects / Others folders, and afterwards a success screen shows the counts per group and a breakdown of why photos were rejected (closed eyes, focus, exposure, duplicates of the same angle, and manual rejects). The same statistics are in the text / CSV downloads.</p></div>
+      <div class="step"><div class="n">STEP 3</div><h3>Check the contact sheet, then sort</h3><p>Before anything is moved, you review a contact sheet in ranked order: Selects stay fully open at the top showing every photo — they never collapse or paginate — while Others and Rejects are collapsed, expand either and use Show more to see further rows there. Tick or untick any photo to adjust the set — drop below the target and you'll be prompted to pull more in from Others. Only when you confirm do the files get sorted into Selects / Rejects / Others folders, and afterwards a success screen shows the counts per group and a breakdown of why photos were rejected (closed eyes, focus, exposure, duplicates of the same angle, and manual rejects). The same statistics are in the text / CSV downloads.</p></div>
     </div>
   </section>
 
@@ -400,6 +400,7 @@
         <div class="csection-head">
           <h3 style="color:var(--select)">Selects</h3><span class="ccount" id="countSelects">0</span>
           <span class="spacer"></span>
+          <p class="cnote">All Selects are shown below — this section never collapses and is never paginated.</p>
         </div>
         <div class="cgrid" id="gridSelects"></div>
         <div class="showbar" id="showbarSelects"></div>
@@ -1549,7 +1550,9 @@
     $(countId).textContent = entries.length;
     var grid = $(gridId), bar = $(showbarId);
     if(!entries.length){ grid.innerHTML = '<div class="empty-note">None in this group.</div>'; bar.innerHTML = ""; return; }
-    var limit = contactShow[group] || CONTACT_PAGE;
+    // Selects never collapse or paginate on the final review screen — always show every Select.
+    // Others and Rejects keep their collapsed / Show more behaviour.
+    var limit = group === "Selects" ? entries.length : (contactShow[group] || CONTACT_PAGE);
     var shown = Math.min(limit, entries.length);
     var html = "";
     for(var i=0;i<shown;i++){
@@ -1567,13 +1570,18 @@
       for(var k=0;k<shown;k++){ html += contactCardPlain(entries[k], group); }
     }
     grid.innerHTML = html;
-    var barHtml = '<span class="showing">Showing ' + shown + ' of ' + entries.length + '</span>';
-    if(shown < entries.length) barHtml += '<button class="btn small" type="button" data-showmore="' + group + '">Show more</button>';
-    if(shown > CONTACT_PAGE) barHtml += '<button class="btn small ghost" type="button" data-showless="' + group + '">Show less</button>';
+    var barHtml;
+    if(group === "Selects"){
+      barHtml = '<span class="showing">Showing all ' + entries.length + (entries.length === 1 ? ' Select' : ' Selects') + '</span>';
+    } else {
+      barHtml = '<span class="showing">Showing ' + shown + ' of ' + entries.length + '</span>';
+      if(shown < entries.length) barHtml += '<button class="btn small" type="button" data-showmore="' + group + '">Show more</button>';
+      if(shown > CONTACT_PAGE) barHtml += '<button class="btn small ghost" type="button" data-showless="' + group + '">Show less</button>';
+    }
     bar.innerHTML = barHtml;
   }
   function renderContact(){
-    $("contactSub").innerHTML = "Photos in ranked order — <b>#1 first</b>. The top <b>" + selectsTarget + "</b> start ticked as Selects; #" + (selectsTarget+1) + " is the first of the Others. <b>Selects stays open below.</b> Others and Rejects are collapsed by default — expand them to check or pull more into Selects. Nothing is moved until you confirm.";
+    $("contactSub").innerHTML = "Photos in ranked order — <b>#1 first</b>. The top <b>" + selectsTarget + "</b> start ticked as Selects; #" + (selectsTarget+1) + " is the first of the Others. <b>Selects are fully shown below — every Select, never collapsed.</b> Others and Rejects are collapsed by default — expand them to check or pull more into Selects. Nothing is moved until you confirm.";
     var g = contactGroups();
     renderContactSection("Selects", g.Selects, "gridSelects", "showbarSelects", "countSelects");
     renderContactSection("Others", g.Others, "gridOthers", "showbarOthers", "countOthers");
