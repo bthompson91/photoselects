@@ -322,7 +322,7 @@
     </div>
     <div class="steps">
       <div class="step"><div class="n">STEP 1</div><h3>Set your Selects target, then pick a folder</h3><p>Choose how many Selects you want at the top of this page (20, say). Any folder of JPG, PNG, WebP, GIF or SVG images — camera RAW files too (CR2, CR3, NEF, ARW, DNG, RAF and more). For RAW, the full-size JPEG preview inside the file is what you rank, under the RAW filename. If a file has no embedded preview, you'll be told how many were left out and offered an optional conversion to include them — it's slow, so it's never done without asking. Subfolders are included. Works best with 5–100 pictures.</p></div>
-      <div class="step"><div class="n">STEP 2</div><h3>Cull duplicates first, then rank</h3><p>The progress bar at the top stays on screen the whole time, showing what step you're on, the percentage through the whole ranking, how many photos are placed and how many are left. First, shots of the same angle or moment — grouped by EXIF capture time within the window you set, checked against how the photos actually look — are culled in quick head-to-head batches, so only the best of each angle goes forward. A photo grouped by mistake can be pulled out with its “This is not a duplicate” button. Then each remaining picture is placed in the main ranking using smart head-to-heads — about <span class="mono">log₂</span> picks per picture, not every possible pair. The Reject button under either picture takes it straight out of the running and into Rejects. Every photo is also checked on this device for closed eyes, soft focus and exposure problems, flagged in plain words under the photo — a warning only, never an automatic reject.</p></div>
+      <div class="step"><div class="n">STEP 2</div><h3>Cull duplicates first, then rank in fresh pairs</h3><p>The progress bar at the top stays on screen the whole time, showing what step you're on, the percentage through the whole ranking, how many picks you've made and about how many are left. First, shots of the same angle or moment — grouped by EXIF capture time within the window you set, checked against how the photos actually look — are culled in quick head-to-head batches, so only the best of each angle goes forward. A photo grouped by mistake can be pulled out with its “This is not a duplicate” button. Then the main ranking is a merge sort in fresh pairs: you are shown two different photos side by side (A vs B, then C vs D), the winner ranks above the other, and then the sorted pairs are merged the same way (winner of A/B vs winner of C/D, then the next two, and so on) until one full order remains. No photo is discarded for losing a pair — the loser simply ranks below the winner and stays in the order. Nothing goes to Others during ranking; Others is only what falls below your Selects target once the final order is done. The Reject button under either picture is the only way a photo leaves the ranking, straight into Rejects. Every photo is also checked on this device for closed eyes, soft focus and exposure problems, flagged in plain words under the photo — a warning only, never an automatic reject.</p></div>
       <div class="step"><div class="n">STEP 3</div><h3>Check the contact sheet, then sort</h3><p>Before anything is moved, you review a contact sheet in ranked order: Selects stay fully open at the top showing every photo — they never collapse or paginate — while Others and Rejects are collapsed, expand either and use Show more to see further rows there. Tick or untick any photo to adjust the set — drop below the target and you'll be prompted to pull more in from Others. Only when you confirm do the files get sorted into Selects / Rejects / Others folders, and afterwards a success screen shows the counts per group and a breakdown of why photos were rejected (closed eyes, focus, exposure, duplicates of the same angle, and manual rejects). The same statistics are in the text / CSV downloads.</p></div>
     </div>
   </section>
@@ -331,21 +331,21 @@
   <section id="viewDuel" class="hidden">
     <div class="duel-head">
       <h2>Which do you prefer?</h2>
-      <p id="duelSub">Placing <b id="duelCurrentName"></b> into the ranking</p>
+      <p id="duelSub">Fresh pair — pick the better photo. The winner ranks above the other; both stay in the ranking.</p>
     </div>
     <div class="arena">
       <div class="side">
         <button class="pick" id="pickLeft" type="button" aria-label="Choose left picture">
           <span class="imgwrap"><img id="imgLeft" alt=""></span>
-          <span class="meta"><span class="tag" id="tagLeft">Challenger</span><span class="name" id="nameLeft"></span></span>
+          <span class="meta"><span class="tag" id="tagLeft">Fresh pair</span><span class="name" id="nameLeft"></span></span>
         </button>
         <div class="qbox" id="qLeft" aria-live="polite"></div>
         <button class="btn reject" id="btnRejectLeft" type="button">✕ Reject this photo</button>
       </div>
       <div class="side">
-        <button class="pick pivot" id="pickRight" type="button" aria-label="Choose right picture">
+        <button class="pick" id="pickRight" type="button" aria-label="Choose right picture">
           <span class="imgwrap"><img id="imgRight" alt=""></span>
-          <span class="meta"><span class="tag" id="tagRight">Currently ranked</span><span class="name" id="nameRight"></span></span>
+          <span class="meta"><span class="tag" id="tagRight">Fresh pair</span><span class="name" id="nameRight"></span></span>
         </button>
         <div class="qbox" id="qRight" aria-live="polite"></div>
         <button class="btn reject" id="btnRejectRight" type="button">✕ Reject this photo</button>
@@ -359,7 +359,7 @@
     <p class="keys">Keyboard: <kbd>←</kbd> left &nbsp;·&nbsp; <kbd>→</kbd> right &nbsp;·&nbsp; <kbd>T</kbd> tie &nbsp;·&nbsp; <kbd>U</kbd> undo &nbsp;·&nbsp; or use the Reject button under a photo to take it out of the running entirely</p>
 
     <div class="sofar">
-      <h3>Ranked so far — best first</h3>
+      <h3>Current order so far — best first (provisional while pairs are merged)</h3>
       <div class="strip" id="strip"></div>
     </div>
   </section>
@@ -756,12 +756,20 @@
   var order = [];        // shuffled items
   var ranked = [];       // sorted best-first
   var rejected = [];     // photos taken out of the running with the Reject button
-  var queueIndex = 0;    // next in order[] to place
-  var current = null;    // item being placed
-  var pivot = null;
+  var queueIndex = 0;    // legacy — kept for stats/reset paths
+  var current = null;    // left head of the current merge pair
+  var pivot = null;      // right head of the current merge pair
   var low = 0, high = 0, mid = 0;
   var picks = 0;
   var totalEstimated = 0;
+  /* Merge-sort main ranking state (fresh pairs, bottom-up) */
+  var mergeRuns = [];    // sorted runs at the start of the current pass
+  var mergeNext = [];    // runs already merged in the current pass
+  var mergeIdx = 0;      // index in mergeRuns of the pair being merged
+  var mergeL = 0, mergeR = 0; // heads inside the two runs being merged
+  var mergeOut = [];     // merged output so far for the current pair
+  var mergePass = 1;     // 1 = pairs, 2 = merging pairs, 3 = merging 4s, …
+  var mergeRunSize = 1;  // size of runs in the current pass
   var history = [];
   var finished = false;
   var skippedRaw = 0;
@@ -864,31 +872,34 @@
       detail = "<b>" + ranked.length + "</b> photos ranked in <b>" + picks + "</b> picks" + (rejected.length ? " · <b>" + rejected.length + "</b> rejected" : "") + ".";
     } else {
       var poolTotal = pool.length || items.length;
-      $("statPlaced").textContent = ranked.length + " of " + poolTotal + " placed" + (rejected.length ? " · " + rejected.length + " rejected" : "");
-      // Photos whose placement is finished or underway: queueIndex is the
-      // position in the shuffled order of the photo being placed now, so
-      // it counts placed + rejected + the one in hand, in order.
-      var mainDone = finished ? poolTotal : Math.min(queueIndex, poolTotal);
-      if(!pool.length) mainDone = ranked.length;
-      var overallDone = (hasDupes ? groupedTotal : 0) + mainDone;
-      pct = finished ? 100 : (totalWork ? Math.min(99, Math.round(overallDone / totalWork * 100)) : 0);
+      var inOrder = finished ? ranked.length : provisionalRanked().length;
+      $("statPlaced").textContent = inOrder + " of " + poolTotal + " in the ranking" + (rejected.length ? " · " + rejected.length + " rejected" : "");
+      // Progress for the merge sort is measured in picks, not photos
+      // placed: every photo stays in the order from its first pair, so
+      // there is no "placed" count that grows — the work is the
+      // comparisons. Dupe work is counted in the same pick units
+      // approximately by its photo count, so the bar only moves forward.
+      var mainEst = totalEstimated > 0 ? totalEstimated : Math.max(poolTotal, 1);
+      var overallWork = (hasDupes ? groupedTotal : 0) + mainEst;
+      var overallDone = (hasDupes ? groupedTotal : 0) + Math.min(picks, mainEst);
+      pct = finished ? 100 : (overallWork ? Math.min(99, Math.round(overallDone / overallWork * 100)) : 0);
       if(finished) pct = 100;
-      var photosLeft = Math.max(0, poolTotal - mainDone);
       var picksLeft = totalEstimated > 0 ? Math.max(0, totalEstimated - picks) : 0;
-      stageLabel = hasDupes ? "Step 2 of 2 — Main ranking" : "Main ranking";
+      stageLabel = hasDupes ? "Step 2 of 2 — Main ranking (fresh pairs, merge sort)" : "Main ranking (fresh pairs, merge sort)";
       if(finished){
-        label = "All " + poolTotal + " photos placed";
+        label = "All " + poolTotal + " photos ranked";
       } else if(poolTotal){
-        label = "Placing photo " + Math.min(mainDone + 1, poolTotal) + " of " + poolTotal;
+        label = "Round " + mergePass + " — fresh pairs · " + picks + " picks made";
       } else {
         label = "Ranking…";
       }
-      detail = "<b>" + ranked.length + " of " + poolTotal + "</b> photos placed" +
+      detail = "<b>" + inOrder + " of " + poolTotal + "</b> photos in the ranking — every photo stays in the order, losers rank below winners" +
         (rejected.length ? " · <b>" + rejected.length + "</b> rejected" : "") +
-        " · <b>" + photosLeft + "</b> still to place · <b>" + picks + "</b> picks so far" +
+        " · <b>" + picks + "</b> picks so far" +
         (picksLeft && !finished ? " · about <b>" + picksLeft + "</b> picks left (estimate)" : "") +
-        (hasDupes ? " · duplicates already culled" : "") + ".";
-      if(finished) detail = "<b>" + ranked.length + " of " + poolTotal + "</b> photos placed · <b>" + picks + "</b> picks in total. Ranking finished.";
+        (hasDupes ? " · duplicates already culled" : "") +
+        ". Nothing goes to Others until the final top <b>" + selectsTarget + "</b> cutoff.";
+      if(finished) detail = "<b>" + ranked.length + " of " + poolTotal + "</b> photos ranked · <b>" + picks + "</b> picks in total. Ranking finished.";
     }
     if(pct < 0) pct = 0;
     if(pct > 100) pct = 100;
@@ -1422,11 +1433,45 @@
     updateStats();
   }
 
-  /* ---------- Ranking: binary insertion sort ---------- */
+  /* ---------- Ranking: merge sort with fresh pairs (bottom-up) ----------
+     Every photo starts as its own run of 1. Round 1 pairs them up —
+     A vs B, then a fresh C vs D, and so on — and the winner of each pair
+     ranks above the other, giving sorted pairs. Round 2 merges pairs of
+     pairs the same way (winner of A/B vs winner of C/D, then the two
+     runners-up, …), round 3 merges groups of 4, and so on until one run
+     remains: the full ranking, best first.
+     A photo that loses a pair is NEVER discarded and NEVER sent to
+     Others during ranking — it simply ranks below the winner and stays
+     in the order, exactly as in the A/B/C/D example: A beats B, D beats
+     C, A beats D, then B vs D settles the rest, giving a 4-photo order.
+     Others is only created at the very end, as everything below the
+     top-N Selects cutoff on the contact sheet. The only way a photo
+     leaves the ranking early is the explicit Reject button. */
   function estimateTotal(n){
-    var t=0;
-    for(var k=1;k<n;k++) t += Math.ceil(Math.log2(k+1));
-    return Math.max(t,1);
+    if(n <= 1) return 1;
+    // Worst-case merge-sort comparisons: n*ceil(log2 n) - 2^ceil(log2 n) + 1
+    var k = Math.ceil(Math.log2(n));
+    return Math.max(n * k - Math.pow(2, k) + 1, 1);
+  }
+  function provisionalRanked(){
+    if(finished) return ranked.slice();
+    if(!mergeRuns || !mergeRuns.length) return ranked.slice();
+    var out = [];
+    mergeNext.forEach(function(run){ run.forEach(function(it){ out.push(it); }); });
+    if(mergeIdx < mergeRuns.length){
+      mergeOut.forEach(function(it){ out.push(it); });
+      var lr = mergeRuns[mergeIdx], rr = mergeRuns[mergeIdx + 1];
+      if(lr) lr.slice(mergeL).forEach(function(it){ if(rejected.indexOf(it) < 0) out.push(it); });
+      if(rr) rr.slice(mergeR).forEach(function(it){ if(rejected.indexOf(it) < 0) out.push(it); });
+      for(var i = mergeIdx + 2; i < mergeRuns.length; i++) mergeRuns[i].forEach(function(it){ if(rejected.indexOf(it) < 0) out.push(it); });
+    } else {
+      // Between passes: the next pass's runs are the current order.
+      mergeNext = mergeNext; // no-op, clarity
+    }
+    // De-duplicate (rejected heads are already filtered above) and drop rejects
+    var seen = {}, dedup = [];
+    out.forEach(function(it){ if(!seen[it.id] && rejected.indexOf(it) < 0){ seen[it.id] = 1; dedup.push(it); } });
+    return dedup;
   }
   function startMainRanking(){
     stage = "main";
@@ -1439,119 +1484,164 @@
     contactConfirmed = false;
     selectSet = {};
     totalEstimated = estimateTotal(pool.length);
+    mergeRuns = order.map(function(it){ return [it]; });
+    mergeNext = [];
+    mergeIdx = 0; mergeL = 0; mergeR = 0; mergeOut = [];
+    mergePass = 1; mergeRunSize = 1;
+    current = null; pivot = null;
     startAnalysisQueue();
-    if(order.length===0){ show("empty"); return; }
-    ranked.push(order[0]);
-    queueIndex = 1;
-    if(queueIndex>=order.length){ finish(); return; }
-    beginPlacement();
+    if(order.length === 0){ show("empty"); return; }
+    if(order.length === 1){ ranked = order.slice(); finish(); return; }
     show("duel");
+    presentMerge();
     updateStats();
   }
-  function beginPlacement(){
-    current = order[queueIndex];
-    low = 0; high = ranked.length;
-    present();
+  // Move to the next duel, completing merges / passes that need no pick
+  // (a run exhausted, an odd run carried over, a pass finished).
+  function presentMerge(){
+    var guard = 0;
+    while(guard++ < 10000){
+      if(!mergeRuns || mergeRuns.length === 0){ finishMerge(); return; }
+      if(mergeIdx >= mergeRuns.length){
+        // Pass complete — the merged runs become the new runs.
+        mergeRuns = mergeNext; mergeNext = []; mergeIdx = 0;
+        mergePass++; mergeRunSize *= 2; mergeL = 0; mergeR = 0; mergeOut = [];
+        if(mergeRuns.length <= 1){ finishMerge(); return; }
+        continue;
+      }
+      if(mergeIdx === mergeRuns.length - 1){
+        // Odd run left over: it carries through to the next pass untouched.
+        mergeNext.push(mergeRuns[mergeIdx].filter(function(it){ return rejected.indexOf(it) < 0; }));
+        mergeIdx++;
+        continue;
+      }
+      var lr = mergeRuns[mergeIdx], rr = mergeRuns[mergeIdx + 1];
+      // Skip heads that were rejected out of this merge.
+      while(lr && mergeL < lr.length && rejected.indexOf(lr[mergeL]) >= 0) mergeL++;
+      while(rr && mergeR < rr.length && rejected.indexOf(rr[mergeR]) >= 0) mergeR++;
+      if(mergeL >= lr.length){
+        for(var a = mergeR; a < rr.length; a++) if(rejected.indexOf(rr[a]) < 0) mergeOut.push(rr[a]);
+        completeMerge(); continue;
+      }
+      if(mergeR >= rr.length){
+        for(var b = mergeL; b < lr.length; b++) if(rejected.indexOf(lr[b]) < 0) mergeOut.push(lr[b]);
+        completeMerge(); continue;
+      }
+      current = lr[mergeL];
+      pivot = rr[mergeR];
+      renderDuel(Math.random() < 0.5);
+      return;
+    }
+    finishMerge();
   }
-  function present(){
-    if(low>=high){ commitInsertion(); return; }
-    mid = Math.floor((low+high)/2);
-    pivot = ranked[mid];
-    // Randomise left/right placement so position doesn't bias the pick
-    var currentOnLeft = Math.random() < 0.5;
-    renderDuel(currentOnLeft);
+  function completeMerge(){
+    // Drop any rejected photos that slipped into the output.
+    mergeOut = mergeOut.filter(function(it){ return rejected.indexOf(it) < 0; });
+    if(mergeOut.length) mergeNext.push(mergeOut);
+    mergeOut = []; mergeL = 0; mergeR = 0; mergeIdx += 2;
   }
-  var leftItem=null, rightItem=null;
+  function finishMerge(){
+    if(mergeRuns && mergeRuns.length === 1) ranked = mergeRuns[0].filter(function(it){ return rejected.indexOf(it) < 0; });
+    else if(mergeNext && mergeNext.length === 1) ranked = mergeNext[0].filter(function(it){ return rejected.indexOf(it) < 0; });
+    else ranked = provisionalRanked();
+    current = null; pivot = null;
+    finish();
+  }
+  var leftItem = null, rightItem = null;
   function renderDuel(currentOnLeft){
+    // Fresh pair: both photos are the heads of the two runs being merged.
+    // Neither is a "challenger" and neither stays on screen as a pivot —
+    // the winner leaves this merge into the merged order, the other
+    // stays only until it wins or its run is placed.
     leftItem = currentOnLeft ? current : pivot;
     rightItem = currentOnLeft ? pivot : current;
     $("imgLeft").src = leftItem.url; $("imgLeft").alt = leftItem.name;
     $("imgRight").src = rightItem.url; $("imgRight").alt = rightItem.name;
     $("nameLeft").textContent = leftItem.name;
     $("nameRight").textContent = rightItem.name;
-    $("tagLeft").textContent = leftItem===current ? "Challenger" : "Ranked #"+(ranked.indexOf(leftItem)+1)+" so far";
-    $("tagRight").textContent = rightItem===current ? "Challenger" : "Ranked #"+(ranked.indexOf(rightItem)+1)+" so far";
-    $("duelCurrentName").textContent = current.name;
-    $("duelSub").innerHTML = "Placing picture <b>" + (queueIndex+1) + " of " + order.length + "</b> · <b>Top " + selectsTarget + " = Selects</b> — click the one you prefer";
+    $("tagLeft").textContent = "Fresh pair";
+    $("tagRight").textContent = "Fresh pair";
+    var roundLabel = mergeRunSize === 1 ? "Round " + mergePass + " — pairs" : "Round " + mergePass + " — merging groups of " + mergeRunSize;
+    $("duelSub").innerHTML = "<b>" + roundLabel + "</b> · Pick the better photo — winner ranks above the other, <b>both stay in the ranking</b> · <b>Top " + selectsTarget + " = Selects</b> at the end, the rest become Others only then";
     renderQBoxes();
     renderStrip();
     updateStats();
   }
   function snapshot(){
-    return { ranked:ranked.slice(), rejected:rejected.slice(), queueIndex:queueIndex, low:low, high:high, picks:picks };
+    return {
+      runs: mergeRuns.map(function(r){ return r.slice(); }),
+      next: mergeNext.map(function(r){ return r.slice(); }),
+      idx: mergeIdx, L: mergeL, R: mergeR,
+      out: mergeOut.slice(), pass: mergePass, runSize: mergeRunSize,
+      ranked: ranked.slice(), rejected: rejected.slice(), picks: picks
+    };
+  }
+  function restoreSnapshot(s){
+    mergeRuns = s.runs.map(function(r){ return r.slice(); });
+    mergeNext = s.next.map(function(r){ return r.slice(); });
+    mergeIdx = s.idx; mergeL = s.L; mergeR = s.R; mergeOut = s.out.slice();
+    mergePass = s.pass; mergeRunSize = s.runSize;
+    ranked = s.ranked.slice(); rejected = (s.rejected || []).slice(); picks = s.picks;
   }
   function pick(winnerItem){
     if(finished || !current || !pivot) return;
+    if(winnerItem !== current && winnerItem !== pivot) return;
     history.push(snapshot());
     picks++;
-    if(winnerItem===current){ high = mid; }
-    else { low = mid + 1; }
-    advance();
+    // Winner goes into the merged order and leaves the pair — the next
+    // duel is the winner's next group-mate against the photo that lost,
+    // or a completely fresh pair when this merge finishes. Round 1 is
+    // always fresh pairs: A vs B, then C vs D, never A staying on.
+    if(winnerItem === current){ mergeOut.push(current); mergeL++; }
+    else { mergeOut.push(pivot); mergeR++; }
+    presentMerge();
+    updateStats();
   }
   function pickTie(){
-    if(finished || !current) return;
+    if(finished || !current || !pivot) return;
     history.push(snapshot());
     picks++;
-    low = mid + 1; high = low; // slot in just below the picture it tied with
-    advance();
+    // Tie: the two are equal, so take the left run's head first — the
+    // other head is still there for the very next duel and will rank
+    // immediately below unless it beats the next photo.
+    mergeOut.push(current); mergeL++;
+    presentMerge();
+    updateStats();
   }
-  /* Reject: take a photo completely out of the running. It goes to the
-     Rejects group, takes no further part in comparisons, and the duel
-     moves on. Undo (the normal history) restores it. */
+  /* Reject: the ONLY way a photo leaves the ranking early. It goes to
+     Rejects, takes no further part, and the merge moves on with the
+     other photo still in place. Undo restores it. Losing a pair never
+     rejects or discards a photo. */
   function rejectItem(item){
-    if(finished || !item || !current) return;
-    if(item!==current && item!==pivot) return;
+    if(finished || !item || !current || !pivot) return;
+    if(item !== current && item !== pivot) return;
     history.push(snapshot());
     rejected.push(item);
-    if(item===current){
-      queueIndex++;
-      current = null; pivot = null;
-      if(queueIndex>=order.length){ finish(); updateStats(); return; }
-      beginPlacement();
-    } else {
-      var idx = ranked.indexOf(item);
-      if(idx>=0) ranked.splice(idx,1);
-      low = 0; high = ranked.length; // restart this placement against the shorter list
-      present();
-    }
+    if(item === current) mergeL++; else mergeR++;
+    presentMerge();
     updateStats();
-  }
-  function advance(){
-    if(low>=high){ commitInsertion(); }
-    else present();
-    updateStats();
-  }
-  function commitInsertion(){
-    ranked.splice(low, 0, current);
-    queueIndex++;
-    current = null; pivot = null;
-    if(queueIndex>=order.length){ finish(); }
-    else beginPlacement();
   }
   function undo(){
     var s = history.pop();
     if(!s) return;
-    ranked = s.ranked; rejected = (s.rejected||[]).slice(); queueIndex = s.queueIndex; low = s.low; high = s.high; picks = s.picks;
+    restoreSnapshot(s);
     finished = false;
     stage = "main";
     contactConfirmed = false;
-    current = order[queueIndex];
     show("duel");
-    present();
+    presentMerge();
     updateStats();
   }
-
   function renderStrip(){
+    var prov = finished ? ranked : provisionalRanked();
     var html = "";
-    ranked.forEach(function(it,i){
-      html += '<div class="thumb"><img src="'+it.url+'" alt="'+esc(it.name)+'"><span>#'+(i+1)+'</span></div>';
+    prov.forEach(function(it, i){
+      var isHead = (it === current || it === pivot);
+      html += '<div class="thumb' + (isHead ? " next" : "") + '"><img src="' + it.url + '" alt="' + esc(it.name) + '"><span>#' + (i + 1) + '</span></div>';
     });
     rejected.forEach(function(it){
-      html += '<div class="thumb rej"><img src="'+it.url+'" alt="'+esc(it.name)+'"><span>✕ out</span></div>';
+      html += '<div class="thumb rej"><img src="' + it.url + '" alt="' + esc(it.name) + '"><span>✕ out</span></div>';
     });
-    if(current){
-      html += '<div class="thumb next"><div class="qmark">?</div><span>new</span></div>';
-    }
     $("strip").innerHTML = html;
   }
 
@@ -2322,6 +2412,7 @@
     setLoadStatus(null);
     items.forEach(function(it){ try{ URL.revokeObjectURL(it.url); }catch(e){} });
     items=[]; ranked=[]; rejected=[]; order=[]; history=[]; picks=0; finished=false; skippedRaw=0;
+    mergeRuns=[]; mergeNext=[]; mergeIdx=0; mergeL=0; mergeR=0; mergeOut=[]; mergePass=1; mergeRunSize=1; current=null; pivot=null; leftItem=null; rightItem=null;
     stage="idle"; pool=[]; dupeBatches=[]; ungroupedItems=[];
     dupeWinners=[]; dupeLosers=[]; dupePulled=[]; dupeHistory=[]; dupeBatchRecords=[]; lastSort=null;
     contactExpanded={Others:false,Rejects:false}; contactShow={Selects:CONTACT_PAGE,Others:CONTACT_PAGE,Rejects:CONTACT_PAGE};
