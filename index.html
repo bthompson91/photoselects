@@ -105,6 +105,7 @@
   .qbox{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:12.5px;line-height:1.55;color:var(--muted);min-height:40px}
   .qbox .flag{display:block;color:var(--warn);font-weight:700}
   .qbox .desc{display:block}
+  .qbox .exif{display:block;font-family:"JetBrains Mono",monospace;font-size:12px;font-weight:500;color:var(--text);margin-bottom:2px;word-break:break-word}
   .btn.reject{color:var(--rejects);border-color:var(--rejects)}
   .btn.reject:hover{background:var(--rejects);border-color:var(--rejects);color:#fff}
   .btn.lock{color:var(--select);border-color:var(--select);font-weight:800}
@@ -127,6 +128,7 @@
   .rmeta{flex:1;min-width:0}
   .rflags{display:block;font-size:12px;color:var(--warn);font-weight:600;margin-top:2px;line-height:1.4}
   .rdesc{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+  .rexif{display:block;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--text);margin-top:2px;word-break:break-word}
   .strip .thumb.rej img{outline:2px solid var(--rejects);outline-offset:1px;opacity:.7}
   .strip .thumb.rej span{color:var(--rejects);font-weight:700}
   .duel-actions{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:16px}
@@ -1354,76 +1356,200 @@
     }
   }
 
-  /* ---------- Duplicate detection: EXIF time + visual similarity ----------
-     All local. Capture time comes from the EXIF data already inside each
-     file (DateTimeOriginal, falling back to the file's modified time when a
+  /* ---------- Duplicate detection + EXIF caption ----------
+     All local. Capture time and the camera caption (model, focal length,
+     aperture) come from the EXIF data already inside each file
+     (DateTimeOriginal, falling back to the file's modified time when a
      file has no EXIF time). Visual similarity is a 64-bit difference hash
      computed from the preview already loaded for ranking — nothing is
      uploaded and no extra decoding is needed. */
-  function parseExifTime(u8){
-    var base = -1;
-    if(u8.length > 4){
-      if(((u8[0]===0x49 && u8[1]===0x49 && u8[2]===0x2A && u8[3]===0x00) ||
-          (u8[0]===0x4D && u8[1]===0x4D && u8[2]===0x00 && u8[3]===0x2A))) base = 0;
-      else if(u8[0]===0xFF && u8[1]===0xD8){
-        var p = 2;
-        while(p + 4 <= u8.length){
-          if(u8[p] !== 0xFF) break;
-          var m = u8[p+1];
-          if(m===0xDA || m===0xD9) break;
-          var len = (u8[p+2]<<8) | u8[p+3];
-          if(len < 2) break;
-          if(m===0xE1 && p+10<=u8.length && u8[p+4]===0x45 && u8[p+5]===0x78 && u8[p+6]===0x69 && u8[p+7]===0x66 && u8[p+8]===0 && u8[p+9]===0){ base = p + 10; break; }
-          p += 2 + len;
-        }
-      }
+  function parseExif(u8, deepScan){
+    // Fujifilm RAF: EXIF lives in the embedded JPEG preview.
+    if(u8.length > 92 && String.fromCharCode.apply(null, u8.subarray(0, 15)) === "FUJIFILMCCD-RAW"){
+      var be = function(o){ return ((u8[o]<<24)|(u8[o+1]<<16)|(u8[o+2]<<8)|u8[o+3])>>>0; };
+      var jOff = be(84), jLen = be(88);
+      if(jOff > 0 && jOff < u8.length) return parseExif(u8.subarray(jOff, jLen ? jOff + jLen : u8.length), false);
     }
-    if(base < 0 || base + 8 > u8.length) return null;
-    var le;
-    if(u8[base]===0x49 && u8[base+1]===0x49) le = true;
-    else if(u8[base]===0x4D && u8[base+1]===0x4D) le = false;
-    else return null;
-    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-    function U16(o){ return dv.getUint16(base+o, le); }
-    function U32(o){ return dv.getUint32(base+o, le); }
-    if(U16(2) !== 42) return null;
-    var TSZ = {1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,10:8,11:4,12:8};
-    function entriesAt(off){
-      var out = {};
-      if(off <= 0 || base+off+2 > u8.length) return out;
-      var count = U16(off);
-      for(var i=0;i<count;i++){
-        var e = off + 2 + i*12;
-        if(base+e+12 > u8.length) break;
-        var tag = U16(e), type = U16(e+2), num = U32(e+4);
-        var total = (TSZ[type]||1) * num;
-        out[tag] = { type:type, num:num, vo: total<=4 ? e+8 : U32(e+8) };
+    function tiffAt(base){
+      var out = { time:null, make:"", model:"", focal:0, focal35:0, aperture:0 };
+      if(base < 0 || base + 8 > u8.length) return out;
+      var le;
+      if(u8[base]===0x49 && u8[base+1]===0x49) le = true;
+      else if(u8[base]===0x4D && u8[base+1]===0x4D) le = false;
+      else return out;
+      var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+      function ok(o, n){ return o >= 0 && base + o + n <= u8.length; }
+      function U16(o){ return dv.getUint16(base+o, le); }
+      function U32(o){ return dv.getUint32(base+o, le); }
+      // 42 = TIFF/JPEG EXIF; 0x55 = Panasonic RW2; 0x4F52/0x5352 = Olympus ORF.
+      var magic = U16(2);
+      if(magic !== 42 && magic !== 0x55 && magic !== 0x4F52 && magic !== 0x5352) return out;
+      var TSZ = {1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,10:8,11:4,12:8};
+      function entriesAt(off){
+        var out2 = {};
+        if(off <= 0 || !ok(off, 2)) return out2;
+        var count = U16(off);
+        if(count > 1024) return out2;
+        for(var i=0;i<count;i++){
+          var e = off + 2 + i*12;
+          if(!ok(e, 12)) break;
+          var tag = U16(e), type = U16(e+2), num = U32(e+4);
+          var total = (TSZ[type]||1) * num;
+          out2[tag] = { type:type, num:num, vo: total<=4 ? e+8 : U32(e+8) };
+        }
+        return out2;
       }
+      function asciiTag(entries, tag){
+        var t = entries[tag];
+        if(!t || (t.type !== 2 && t.type !== 7) || !t.num) return "";
+        var s = "", lim = Math.min(t.num, 96);
+        for(var i=0;i<lim && ok(t.vo+i, 1);i++){
+          var c = u8[base+t.vo+i];
+          if(c===0) break;
+          if(c >= 32 && c !== 127) s += String.fromCharCode(c);
+        }
+        return s.replace(/\s+/g, " ").trim().slice(0, 80);
+      }
+      function numTag(entries, tag){
+        var t = entries[tag];
+        if(!t || !t.num) return 0;
+        var o = t.vo;
+        try{
+          if(t.type===3) return ok(o,2) ? U16(o) : 0;
+          if(t.type===4) return ok(o,4) ? U32(o) : 0;
+          if(t.type===8) return ok(o,2) ? dv.getInt16(base+o, le) : 0;
+          if(t.type===9) return ok(o,4) ? dv.getInt32(base+o, le) : 0;
+          if(t.type===5){ if(!ok(o,8)) return 0; var d = U32(o+4); return d ? U32(o)/d : 0; }
+          if(t.type===10){ if(!ok(o,8)) return 0; var d2 = dv.getInt32(base+o+4, le); return d2 ? dv.getInt32(base+o, le)/d2 : 0; }
+          if(t.type===11) return ok(o,4) ? dv.getFloat32(base+o, le) : 0;
+          if(t.type===12) return ok(o,8) ? dv.getFloat64(base+o, le) : 0;
+          if(t.type===1 || t.type===6 || t.type===7) return ok(o,1) ? u8[base+o] : 0;
+        }catch(e){}
+        return 0;
+      }
+      function dateTag(entries, tag){
+        var s = asciiTag(entries, tag);
+        var mm = s.match(/(\d{4})[:\-](\d{2})[:\-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+        if(!mm) return null;
+        return new Date(+mm[1], +mm[2]-1, +mm[3], +mm[4], +mm[5], +mm[6]).getTime();
+      }
+      try{
+        var ifd0 = entriesAt(U32(4));
+        var exif = {}, ptr = ifd0[0x8769];
+        if(ptr){
+          var exifOff = ptr.type===3 ? (ok(ptr.vo,2) ? U16(ptr.vo) : 0) : (ok(ptr.vo,4) ? U32(ptr.vo) : 0);
+          if(exifOff) exif = entriesAt(exifOff);
+        }
+        out.time = dateTag(exif, 0x9003) || dateTag(ifd0, 0x0132);
+        out.make = asciiTag(ifd0, 0x010F) || asciiTag(exif, 0x010F);
+        out.model = asciiTag(ifd0, 0x0110) || asciiTag(exif, 0x0110);
+        out.focal = numTag(exif, 0x920A) || numTag(ifd0, 0x920A);
+        out.focal35 = numTag(exif, 0xA405) || numTag(ifd0, 0xA405);
+        out.aperture = numTag(exif, 0x829D) || numTag(ifd0, 0x829D);
+        if(!out.aperture){
+          var av = numTag(exif, 0x9202); // ApertureValue (APEX) fallback
+          if(av) out.aperture = Math.pow(2, av/2);
+        }
+      }catch(e){}
       return out;
     }
-    function dateTag(entries, tag){
-      var t = entries[tag];
-      if(!t || t.type !== 2) return null;
-      var s = "", lim = Math.min(t.num, 24);
-      for(var i=0;i<lim && base+t.vo+i < u8.length;i++){
-        var c = u8[base+t.vo+i];
-        if(c===0) break;
-        s += String.fromCharCode(c);
+    function findBytes(pat, limit){
+      var pos = 0;
+      while(pos < limit){
+        var i = u8.indexOf(pat[0], pos);
+        if(i < 0 || i + pat.length > limit) return -1;
+        var hit = true;
+        for(var j=1;j<pat.length;j++){ if(u8[i+j] !== pat[j]){ hit = false; break; } }
+        if(hit) return i;
+        pos = i + 1;
       }
-      var mm = s.match(/(\d{4})[:\-](\d{2})[:\-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
-      if(!mm) return null;
-      return new Date(+mm[1], +mm[2]-1, +mm[3], +mm[4], +mm[5], +mm[6]).getTime();
+      return -1;
     }
-    try{
-      var ifd0 = entriesAt(U32(4));
-      var ptr = ifd0[0x8769];
-      if(ptr){
-        var exifOff = ptr.type===3 ? U16(ptr.vo) : U32(ptr.vo);
-        var dto = dateTag(entriesAt(exifOff), 0x9003);
-        if(dto) return dto;
+    function bases(deep){
+      var list = [], p, len, m, n;
+      if(deep){
+        // RAW containers without a plain TIFF header: EXIF inside an
+        // embedded preview JPEG, and Canon CR3 CMT1/CMT2 metadata boxes.
+        var lim = Math.min(u8.length, 16*1024*1024);
+        var ei = findBytes([0x45,0x78,0x69,0x66,0,0], lim);
+        if(ei >= 0) list.push(ei + 6);
+        ["CMT1","CMT2"].forEach(function(name){
+          var pat = [name.charCodeAt(0), name.charCodeAt(1), name.charCodeAt(2), name.charCodeAt(3)];
+          var ci = findBytes(pat, u8.length);
+          if(ci < 0) return;
+          for(var k=0;k<16 && ci+4+k+4<=u8.length;k++){
+            var b = ci + 4 + k;
+            if((u8[b]===0x49 && u8[b+1]===0x49) || (u8[b]===0x4D && u8[b+1]===0x4D)){ list.push(b); break; }
+          }
+        });
+        return list;
       }
-      return dateTag(ifd0, 0x0132);
-    }catch(e){ return null; }
+      if(u8.length > 8){
+        if((u8[0]===0x49 && u8[1]===0x49) || (u8[0]===0x4D && u8[1]===0x4D)) list.push(0); // TIFF-based RAW / DNG
+        else if(u8[0]===0xFF && u8[1]===0xD8){ // JPEG APP1
+          p = 2;
+          while(p + 4 <= u8.length){
+            if(u8[p] !== 0xFF) break;
+            m = u8[p+1];
+            if(m===0xDA || m===0xD9) break;
+            len = (u8[p+2]<<8) | u8[p+3];
+            if(len < 2) break;
+            if(m===0xE1 && p+10<=u8.length && u8[p+4]===0x45 && u8[p+5]===0x78 && u8[p+6]===0x69 && u8[p+7]===0x66 && u8[p+8]===0 && u8[p+9]===0){ list.push(p + 10); break; }
+            p += 2 + len;
+          }
+        }
+        else if(u8[0]===0x89 && u8[1]===0x50 && u8[2]===0x4E && u8[3]===0x47){ // PNG eXIf chunk
+          p = 8;
+          for(n=0;n<10000 && p+8<=u8.length;n++){
+            len = ((u8[p]<<24)|(u8[p+1]<<16)|(u8[p+2]<<8)|u8[p+3])>>>0;
+            if(u8[p+4]===0x65 && u8[p+5]===0x58 && u8[p+6]===0x49 && u8[p+7]===0x66){ list.push(p + 8); break; }
+            if(len > u8.length) break;
+            p += 12 + len;
+          }
+        }
+        else if(u8[0]===0x52 && u8[1]===0x49 && u8[2]===0x46 && u8[3]===0x46 &&
+                u8[8]===0x57 && u8[9]===0x45 && u8[10]===0x42 && u8[11]===0x50){ // WebP EXIF chunk
+          p = 12;
+          for(n=0;n<10000 && p+8<=u8.length;n++){
+            len = (u8[p+4]|(u8[p+5]<<8)|(u8[p+6]<<16)|(u8[p+7]<<24))>>>0;
+            if(u8[p]===0x45 && u8[p+1]===0x58 && u8[p+2]===0x49 && u8[p+3]===0x46){
+              var d0 = p + 8;
+              if(u8[d0]===0x45 && u8[d0+1]===0x78 && u8[d0+2]===0x69 && u8[d0+3]===0x66 && u8[d0+4]===0 && u8[d0+5]===0) d0 += 6;
+              list.push(d0); break;
+            }
+            if(len > u8.length) break;
+            p += 8 + len + (len % 2);
+          }
+        }
+      }
+      return list;
+    }
+    var merged = { time:null, make:"", model:"", focal:0, focal35:0, aperture:0 };
+    function absorb(list){
+      list.forEach(function(b){
+        var r = tiffAt(b);
+        ["time","make","model","focal","focal35","aperture"].forEach(function(k){
+          if(!merged[k] && r[k]) merged[k] = r[k];
+        });
+      });
+    }
+    absorb(bases(false));
+    if(deepScan && (!merged.time || !merged.model || !(merged.focal || merged.focal35) || !merged.aperture)) absorb(bases(true));
+    function trimNum(v){
+      var s = (Math.round(v*10)/10).toFixed(1);
+      return s.replace(/\.0$/, "");
+    }
+    var parts = [];
+    var make = merged.make.replace(/\s*(corporation|corp\.?|inc\.?|ltd\.?|co\.?|company)\s*$/i, "").trim();
+    var model = merged.model;
+    if(model && make && make.length <= 12 &&
+       model.toLowerCase().indexOf(make.split(/\s+/)[0].toLowerCase()) < 0) model = make + " " + model;
+    if(!model) model = make;
+    if(model) parts.push(model);
+    var focal = merged.focal || merged.focal35;
+    if(focal >= 1 && focal <= 2000) parts.push(trimNum(focal) + "mm");
+    if(merged.aperture >= 0.5 && merged.aperture <= 64) parts.push("f/" + trimNum(merged.aperture));
+    return { time:merged.time, text:parts.join(" · ") };
   }
   function computeDHash(item){
     return loadItemImage(item).then(function(img){
@@ -1488,11 +1614,12 @@
         if(token !== loadToken) return;
         var it = items[i];
         if(it.time === undefined){
-          setLoadStatus("Reading capture times to group same-angle shots — <b>" + (i+1) + " of " + items.length + "</b>");
-          var t = null;
-          try{ t = parseExifTime(new Uint8Array(await it.file.arrayBuffer())); }catch(e){ t = null; }
-          it.hasExif = !!t;
-          it.time = t || it.file.lastModified || 0;
+          setLoadStatus("Reading capture times and camera settings — <b>" + (i+1) + " of " + items.length + "</b>");
+          var ex = null;
+          try{ ex = parseExif(new Uint8Array(await it.file.arrayBuffer()), isRawFile(it.file)); }catch(e){ ex = null; }
+          it.hasExif = !!(ex && ex.time);
+          it.time = (ex && ex.time) || it.file.lastModified || 0;
+          it.exifText = ex ? ex.text : "";
           await computeDHash(it);
         }
       }
@@ -2180,8 +2307,11 @@
     cullRejected.forEach(function(it){ if(rejected.indexOf(it)<0) out.push({ item:it, group:"Rejects", rank:null, culled:true }); });
     return out;
   }
+  function exifHTML(item, cls){
+    return item && item.exifText ? '<span class="' + cls + '">' + esc(item.exifText) + '</span>' : "";
+  }
   function flagsHTML(item){
-    var q = item.q, out = "";
+    var q = item.q, out = exifHTML(item, "rexif");
     if(q && q.flags && q.flags.length) out += '<span class="rflags">' + q.flags.map(esc).join(" · ") + '</span>';
     if(q && q.desc) out += '<span class="rdesc">' + esc(q.desc) + '</span>';
     return out;
@@ -2344,7 +2474,7 @@
       var imgs = groups[t].length
         ? groups[t].map(function(it){
             var q = it.q;
-            var title = it.name + (q && q.flags && q.flags.length ? " — " + q.flags.join("; ") : "");
+            var title = it.name + (it.exifText ? " — " + it.exifText : "") + (q && q.flags && q.flags.length ? " — " + q.flags.join("; ") : "");
             return '<img src="'+it.url+'" alt="'+esc(it.name)+'" title="'+esc(title)+'">';
           }).join("")
         : '<span class="empty">—</span>';
@@ -2724,8 +2854,9 @@
   }
   function qBoxHTML(item){
     var q = item && item.q;
-    if(!q || q.state==="pending") return '<span>Checking this photo for closed eyes, focus and exposure…</span>';
-    var out = "";
+    var ex = exifHTML(item, "exif");
+    if(!q || q.state==="pending") return ex + '<span>Checking this photo for closed eyes, focus and exposure…</span>';
+    var out = ex;
     q.flags.forEach(function(f){ out += '<span class="flag">' + esc(f) + '</span>'; });
     if(!q.flags.length) out += '<span>No quality issues spotted.</span>';
     if(q.desc) out += '<span class="desc">' + esc(q.desc) + '</span>';
