@@ -1,0 +1,42 @@
+# Photo Selects
+
+Point it at a folder of wedding photos. It weeds out the bad ones, picks the
+best of each burst, you swipe keep or bin, then it ranks what's left until
+you've got your 20 selects.
+
+Local-only in the browser — nothing is uploaded, no helper app. Live at
+https://bthompson91.github.io/photoselects/
+
+## Workflow
+
+1. **Quality filter** — seriously flagged photos (closed eyes, bad focus,
+   severe exposure) wait in a review pile; pull any back or they go to Others.
+2. **Duplicates** — same-angle batches (EXIF time + visual similarity) go
+   head-to-head; only the best of each angle goes forward.
+3. **Single-photo cull** — swipe right / Keep, swipe left / Reject.
+4. **Top-K duels** — knockout pairs down to 2× your Selects target, merge-sort
+   the survivors, wildcard rescue for photos beaten only by a top-10 winner.
+5. **Contact sheet, then sort** — check Selects, then sort into
+   Selects / Others / Rejects folders (Chrome/Edge) or download a ZIP.
+
+Camera RAW is ranked by its embedded JPEG preview. Progress saves in the
+browser, keyed to the folder.
+
+## Optional AI helpers (off by default)
+
+Each model downloads once from CDN, then loads from browser cache. Photos are
+analysed on-device only. If a model fails, the tool carries on without it.
+
+- **Smarter duplicates — DINOv2-small (~24 MB):** image embeddings replace the
+  rough difference hash when grouping same-angle batches. Similarity
+  threshold adjustable.
+- **Group by person — YuNet + SFace (~54 MB incl. runtime):** face detection + embeddings
+  cluster photos by person. Contact sheet gains a people strip: rename,
+  filter to one person, and a coverage check (who has 0 photos in Selects).
+- **Categories — SigLIP base (~213 MB):** zero-shot sorting into an editable
+  category list (ceremony, portraits, group photo, …). Before the duels you
+  pick the best of each category; winners lock in as Selects and count toward
+  the target.
+
+Models: DINOv2 (Meta, Apache-2.0), SigLIP (Google, Apache-2.0),
+YuNet/SFace (OpenCV Zoo, Apache-2.0), via Transformers.js / ONNX Runtime Web.

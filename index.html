@@ -237,6 +237,29 @@
   .csection .showbar .showing{font-size:13px;color:var(--muted);font-weight:600}
   .csection .empty-note{color:var(--muted);font-size:13.5px;padding:6px 2px 10px}
   .ccard .cbadge{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+  /* Optional AI */
+  .aipanel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:0 0 14px;text-align:left}
+  .aipanel h3{margin:0 0 4px;font-size:15px}
+  .aipanel p{margin:0 0 10px;font-size:13px;color:var(--muted);line-height:1.5}
+  .airow{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)}
+  .airow input[type="checkbox"]{width:21px;height:21px;accent-color:var(--accent);flex:0 0 auto;margin-top:1px;cursor:pointer}
+  .airow label{font-size:14px;font-weight:700;cursor:pointer}
+  .airow .aidesc{display:block;font-size:12.5px;color:var(--muted);font-weight:500;line-height:1.45;margin-top:1px}
+  .airow .aisize{font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--accent);font-weight:700}
+  .aipanel textarea{width:100%;font:inherit;font-size:13.5px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface3);color:var(--text);min-height:44px}
+  .aibar{display:none;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 14px;margin:0 0 14px;font-size:13.5px;line-height:1.55}
+  .aibar.show{display:block}
+  .aibar .row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+  .catblock{margin:0 0 22px}
+  .catblock h3{margin:0 0 9px;font-size:16px;text-transform:capitalize}
+  .peoplechips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .personchip{display:inline-flex;align-items:center;gap:7px;border:1.5px solid var(--line);border-radius:999px;padding:5px 6px 5px 12px;background:var(--surface3)}
+  .personchip.on{border-color:var(--accent)}
+  .personchip.missing{border-color:var(--warn)}
+  .personchip .personname{border:0;background:transparent;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;color:var(--text);padding:2px 0;min-height:0}
+  .personchip .personcount{font-size:12px;color:var(--muted)}
+  .personchip.missing .personcount{color:var(--warn);font-weight:700}
+  .personchip .personrename{border:0;background:transparent;cursor:pointer;color:var(--muted);font-size:14px;padding:2px 5px;min-height:0}
   /* Success screen */
   .success-hero{text-align:center;padding:10px 0 4px}
   .success-hero .tick{width:58px;height:58px;border-radius:50%;background:var(--select);color:#fff;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;margin:0 auto 12px}
@@ -294,6 +317,11 @@
     <div class="progress-detail" id="progressDetail" aria-live="polite"></div>
   </div>
 
+  <div class="aibar" id="aiBar" role="status">
+    <div class="row"><span id="aiStatus"></span><span class="spacer"></span>
+    <button class="btn small ghost" id="btnAiCancel" type="button">Cancel AI</button></div>
+  </div>
+
   <!-- UN-PREVIEWABLE FILES: optional conversion -->
   <div class="fallbackbar" id="fallbackBar" role="alert">
     <h3 id="fallbackTitle">Some files couldn't be previewed</h3>
@@ -336,6 +364,27 @@
         </div>
       </div>
       <p class="hint">Set these before you load a folder. The top photos in your final ranking — up to the target — become Selects; the rest go to Others, and anything you reject goes to Rejects.</p>
+    </div>
+    <div class="aipanel" aria-label="Optional AI models">
+      <h3>Optional AI helpers <span style="color:var(--muted);font-weight:600">(off by default)</span></h3>
+      <p>Each model downloads once, then loads from your browser cache. Photos are analysed on this device only — nothing is uploaded. If a model fails, the tool carries on without it.</p>
+      <div class="airow">
+        <input type="checkbox" id="aiDino">
+        <label for="aiDino">Smarter duplicates — DINOv2-small <span class="aisize">~24 MB download</span>
+        <span class="aidesc">Compares what photos actually look like, not just a rough hash, when grouping same-angle batches. Similarity threshold:
+        <input type="range" id="aiDinoThr" min="0.70" max="0.97" step="0.01" value="0.85" style="vertical-align:middle"> <b id="aiDinoThrVal">0.85</b> (higher = stricter)</span></label>
+      </div>
+      <div class="airow">
+        <input type="checkbox" id="aiFaces">
+        <label for="aiFaces">Group by person — YuNet + SFace <span class="aisize">~54 MB download</span>
+        <span class="aidesc">Finds faces and groups photos by person. On the contact sheet you can rename people, filter to one person, and check nobody was left out of the Selects. Face data never leaves this browser.</span></label>
+      </div>
+      <div class="airow">
+        <input type="checkbox" id="aiSiglip">
+        <label for="aiSiglip">Categories — SigLIP <span class="aisize">~213 MB download</span>
+        <span class="aidesc">Sorts shots into categories, then you pick the best of each category before the duels. Winners lock in as Selects. Edit the category list:</span></label>
+      </div>
+      <textarea id="aiCats" aria-label="Category list, comma separated"></textarea>
     </div>
     <div class="drop" id="dropzone">
       <div style="font-size:34px" aria-hidden="true">🖼️</div>
@@ -473,6 +522,19 @@
     <p style="color:var(--muted);font-size:13px;margin:10px 0 0">A photo can have more than one flag, so reason counts can add up to more than the number of photos.</p>
   </section>
 
+  <!-- CATEGORY STAGE (optional SigLIP, after cull, before duels) -->
+  <section id="viewCategory" class="hidden">
+    <div class="duel-head">
+      <h2>Best of each category</h2>
+      <p id="catSub"></p>
+    </div>
+    <div id="catGrid"></div>
+    <div class="exportbar">
+      <button class="btn primary" id="btnCatContinue" type="button">Continue to duels</button>
+      <button class="btn ghost" id="btnCatSkip" type="button">Skip — no category picks</button>
+    </div>
+  </section>
+
   <!-- CONTACT SHEET STATE (review before sorting) -->
   <section id="viewContact" class="hidden">
     <div class="results-head">
@@ -482,6 +544,7 @@
       </div>
     </div>
     <div class="contactbar" id="contactBar" role="status"></div>
+    <div class="csection hidden" id="peopleStrip" aria-label="People"></div>
     <div id="contactSections">
       <section class="csection" id="sectionSelects" aria-label="Selects">
         <div class="csection-head">
@@ -1014,6 +1077,7 @@
     selectsTarget = (isFinite(t) && t >= 1) ? Math.min(t, 9999) : 20;
     var w = parseInt($("inputWindow").value, 10);
     dupeWindowSec = (isFinite(w) && w > 0) ? w : 60;
+    aiReadSettings();
   }
 
   /* ---------- Views ---------- */
@@ -1023,6 +1087,7 @@
     $("viewDupe").classList.toggle("hidden", view!=="dupe");
     var vf = $("viewFilter"); if(vf) vf.classList.toggle("hidden", view!=="filter");
     var vc = $("viewCull"); if(vc) vc.classList.toggle("hidden", view!=="cull");
+    var vcat = $("viewCategory"); if(vcat) vcat.classList.toggle("hidden", view!=="category");
     $("viewContact").classList.toggle("hidden", view!=="contact");
     $("viewResults").classList.toggle("hidden", view!=="results");
     var vs = $("viewSuccess"); if(vs) vs.classList.toggle("hidden", view!=="success");
@@ -1075,6 +1140,12 @@
       label = "Batch " + Math.min(dupeIdx+1, dupeBatches.length) + " of " + dupeBatches.length;
       var batchesDone = Math.max(0, dupeIdx);
       detail = "<b>" + dupeDone + " of " + groupedTotal + "</b> duplicate photos sorted · <b>" + batchesDone + " of " + dupeBatches.length + "</b> batches done · then the single-photo cull.";
+    } else if(stage==="category"){
+      $("statPlaced").textContent = Object.keys(ai.catPicks).length + " category picks";
+      pct = 62;
+      stageLabel = "Categories — best of each";
+      label = ai.siglipDone ? "Pick the best shot in each category" : "Category AI still reading photos…";
+      detail = "Winners lock in as <b>Selects</b> and skip the duels. Skip if you would rather duel everything.";
     } else if(stage==="contact"){
       $("statPlaced").textContent = ranked.length + " of " + (pool.length || ranked.length) + " placed" + (rejected.length ? " · " + rejected.length + " rejected" : "");
       pct = 100;
@@ -1588,7 +1659,7 @@
       var prev = sorted[i-1], it = sorted[i];
       var dt = (it.time - prev.time) / 1000;
       var strict = !(prev.hasExif && it.hasExif);
-      var similar = hashDist(it.hash, prev.hash) <= (strict ? 5 : 10);
+      var similar = aiSimilar(it, prev, strict);
       if(dt <= dupeWindowSec && similar) cur.push(it);
       else { if(cur.length > 1) batches.push(cur); cur = [it]; }
     }
@@ -1628,6 +1699,15 @@
     }
     if(token !== loadToken) return;
     startAnalysisQueue();
+    aiReset();
+    if(ai.dino){
+      setLoadStatus("Duplicate AI (DINOv2) reading <b>" + items.length + " photos</b> — first time downloads the model (~24 MB), then it is cached…");
+      await aiRun("dino", items.slice(), 448);
+      if(token !== loadToken) return;
+      setLoadStatus(null);
+    }
+    if(ai.faces) aiRun("faces", items.slice(), 960);
+    if(ai.siglip) aiRun("siglip", items.slice(), 448);
     if(pendingResume){ /* user chooses via resume bar; a fresh run starts at the quality filter if they discard, resume restores saved state */ }
     startFilterStage();
   }
@@ -1664,7 +1744,8 @@
     if(kept.length===0){ showError("Every photo was rejected in the cull — nothing left to rank. Undo a reject or load a new folder."); show("cull"); return; }
     activeItems = kept;
     pool = kept.slice();
-    startMainRanking();
+    if(ai.siglip){ startCategoryStage(); }
+    else { startMainRanking(); }
   }
   /* ---------- Quality auto-filter review ---------- */
   function waitForQuality(list){
@@ -1912,7 +1993,11 @@
     stage = "main";
     ranked = [];
     rejected = [];
-    if(!resumingFlag){ lockedSelects = []; koLosers = []; koBeat = {}; }
+    if(!resumingFlag){
+      lockedSelects = ai.catWinners.filter(function(it){ return pool.indexOf(it) >= 0; });
+      pool = pool.filter(function(it){ return lockedSelects.indexOf(it) < 0; });
+      koLosers = []; koBeat = {};
+    }
     resumingFlag = false;
     history = []; koHistory = []; wcHistory = [];
     picks = 0;
@@ -2314,6 +2399,7 @@
     var q = item.q, out = exifHTML(item, "rexif");
     if(q && q.flags && q.flags.length) out += '<span class="rflags">' + q.flags.map(esc).join(" · ") + '</span>';
     if(q && q.desc) out += '<span class="rdesc">' + esc(q.desc) + '</span>';
+    out += aiLabelsHTML(item);
     return out;
   }
   function finish(){
@@ -2367,7 +2453,7 @@
     var it = e.item;
     var badge = e.locked ? '<span class="cbadge" style="color:var(--select)">★ Locked in as Select</span>' : e.ko ? '<span class="cbadge" style="color:var(--others)">Knockout — lost its pair</span><span class="rdesc">Eliminated in Top-K Stage 1; in Others (wildcard rescue only applies to photos that lost to a top-10 winner)</span>' : e.filtered ? '<span class="cbadge" style="color:var(--others)">Filtered — quality</span><span class="rdesc">Held out of the main ranking by the quality filter; in Others</span>' : e.dupe ? '<span class="cbadge" style="color:var(--others)">Duplicate — same angle</span><span class="rdesc">Kept winner: ' + esc(it.dupeWinnerName || "a better shot of this angle") + '</span>' : '<span class="cbadge" style="color:var(--rejects)">Rejected</span>';
     var rankLabel = e.locked ? '★ locked' : e.filtered ? 'filtered' : e.dupe ? 'dup' : '✕ out';
-    return '<div class="ccard"><img src="' + it.url + '" alt="">' +
+    return '<div class="ccard" data-cid="' + it.id + '"><img src="' + it.url + '" alt="">' +
       '<div class="cmeta"><span class="crank">' + rankLabel + '</span>' +
       '<span class="cname">' + esc(it.name) + '</span>' + flagsHTML(it) + badge +
       '<span class="cgroup">' + group + '</span></div></div>';
@@ -2424,6 +2510,8 @@
     $("toggleRejects").textContent = contactExpanded.Rejects ? "Collapse ▴" : "Expand ▾";
     $("toggleRejects").setAttribute("aria-expanded", contactExpanded.Rejects ? "true" : "false");
     $("contactExtras").innerHTML = "";
+    renderPeopleStrip();
+    applyPeopleFilter();
     updateContactBar();
   }
   function updateContactBar(){
@@ -2861,6 +2949,7 @@
     if(!q.flags.length) out += '<span>No quality issues spotted.</span>';
     if(q.desc) out += '<span class="desc">' + esc(q.desc) + '</span>';
     if(q.state==="checking-eyes") out += '<span class="desc">Still checking eyes…</span>';
+    out += aiLabelsHTML(item);
     return out;
   }
   function renderQBox(el, item){ if(el && item) el.innerHTML = qBoxHTML(item); }
@@ -3093,6 +3182,7 @@
     lockedSelects=[]; filteredOut=[]; cullList=[]; cullIdx=0; cullRejected=[]; cullHistory=[]; cullCurrent=null; activeItems=null; pendingResume=null; sessionKey=""; var rb2=$("resumeBar"); if(rb2) rb2.classList.remove("show");
     koLosers=[]; koBeat={}; koRoundArr=[]; koNextArr=[]; koPairIdx=0; koRoundNum=1; koHistory=[]; wcQueue=[]; wcIdx=0; wcCurrent=null; wcHistory=[]; wcTotal=0; duelMode="merge"; topKStage="sort";
     selectSet={}; contactConfirmed=false;
+    aiReset();
     analysisQueue.length = 0;
     sourceDirHandle=null; sourceDirName=""; sortBusy=false;
     failedRaws=[]; fallbackDismissed=false; fallbackBusy=false; fallbackAttempted=false; fallbackNote="";
@@ -3163,6 +3253,338 @@
     else if(e.key==="l"||e.key==="L"){ lockItem(rightItem); }
   });
 
+  /* ---------- Optional AI models (all off by default) ----------
+     DINOv2-small: duplicate detection. SigLIP: category grouping.
+     YuNet+SFace: grouping by person. Models run in ai-worker.js,
+     download once from CDN, then load from browser cache.
+     Photos never leave the browser. Any failure just turns that
+     feature off for the session; the normal workflow continues. */
+  var AI_DEFAULT_CATS = ["ceremony","portraits","group photo","reception","details and rings","venue","candid","dancing","getting ready","speeches"];
+  var ai = {
+    dino:false, siglip:false, faces:false,
+    dinoThr:0.85, cats:AI_DEFAULT_CATS.slice(),
+    worker:null, running:null, queue:[], cancelFlag:false,
+    people:[],            // [{name, vec, itemIds:{}}]
+    peopleDone:false, siglipDone:false, dinoDone:false,
+    catWinners:[], catPicks:{}, peopleFilter:null,
+    status:{}
+  };
+  function aiLoadPrefs(){
+    try{
+      var p = JSON.parse(localStorage.getItem("photoselects-ai") || "{}");
+      if(p.cats && p.cats.length) ai.cats = p.cats;
+      if(p.dinoThr) ai.dinoThr = p.dinoThr;
+      // Model toggles are NOT restored: enabling = consent to download,
+      // asked fresh each visit. Cached models make re-enabling fast.
+    }catch(e){}
+    var ta = $("aiCats"); if(ta) ta.value = ai.cats.join(", ");
+    var th = $("aiDinoThr"); if(th){ th.value = ai.dinoThr; $("aiDinoThrVal").textContent = Number(ai.dinoThr).toFixed(2); }
+  }
+  function aiSavePrefs(){
+    try{ localStorage.setItem("photoselects-ai", JSON.stringify({ cats:ai.cats, dinoThr:ai.dinoThr })); }catch(e){}
+  }
+  function aiReadSettings(){
+    ai.dino = !!($("aiDino") && $("aiDino").checked);
+    ai.siglip = !!($("aiSiglip") && $("aiSiglip").checked);
+    ai.faces = !!($("aiFaces") && $("aiFaces").checked);
+    var ta = $("aiCats");
+    if(ta){
+      var cats = ta.value.split(/[,\n]/).map(function(s){ return s.trim(); }).filter(Boolean).slice(0, 20);
+      if(cats.length) ai.cats = cats;
+    }
+    var th = $("aiDinoThr");
+    if(th) ai.dinoThr = parseFloat(th.value) || 0.85;
+    aiSavePrefs();
+  }
+  function aiSetStatus(task, msg){
+    ai.status[task] = msg;
+    var el = $("aiStatus"); if(!el) return;
+    var lines = Object.keys(ai.status).map(function(k){ return ai.status[k]; }).filter(Boolean);
+    el.innerHTML = lines.map(esc).join("<br>");
+    el.classList.toggle("hidden", !lines.length);
+    var bar = $("aiBar");
+    if(bar) bar.classList.toggle("show", lines.length > 0 && stage !== "idle");
+  }
+  function aiWorker(){
+    if(ai.worker) return ai.worker;
+    ai.worker = new Worker("ai-worker.js");
+    ai.worker.onmessage = function(e){
+      var m = e.data;
+      if(m.type === "progress"){
+        aiSetStatus(m.task, aiTaskLabel(m.task) + ": " + m.done + " of " + m.total + " photos…");
+        if(ai.onProgress) ai.onProgress(m);
+      } else if(m.type === "result"){
+        aiHandleResult(m);
+      } else if(m.type === "done" || m.type === "error"){
+        var task = m.task;
+        if(m.type === "error"){
+          aiSetStatus(task, aiTaskLabel(task) + " failed (" + m.error + ") — continuing without it.");
+          if(task === "dino") ai.dino = false;
+          if(task === "siglip") ai.siglip = false;
+          if(task === "faces") ai.faces = false;
+        } else {
+          aiSetStatus(task, m.cancelled ? aiTaskLabel(task) + " cancelled." : aiTaskLabel(task) + " done.");
+        }
+        if(task === "dino") ai.dinoDone = true;
+        if(task === "siglip"){ ai.siglipDone = true; if(stage === "category") renderCategoryStage(); }
+        if(task === "faces"){ ai.peopleDone = true; aiClusterPeople(); if(stage === "contact") renderContact(); refreshQBoxes(); }
+        ai.running = null;
+        var resolve = ai.resolveRun; ai.resolveRun = null;
+        if(resolve) resolve();
+        aiNextInQueue();
+      }
+    };
+    ai.worker.onerror = function(){
+      ["dino","siglip","faces"].forEach(function(t){ if(ai.running === t) aiSetStatus(t, aiTaskLabel(t) + " failed to start — continuing without it."); });
+      ai.dino = ai.siglip = ai.faces = false;
+      ai.dinoDone = ai.siglipDone = ai.peopleDone = true;
+      ai.running = null;
+      var resolve = ai.resolveRun; ai.resolveRun = null;
+      if(resolve) resolve();
+    };
+    return ai.worker;
+  }
+  function aiTaskLabel(task){
+    return task === "dino" ? "Duplicate AI (DINOv2)" : task === "siglip" ? "Category AI (SigLIP)" : "People AI (YuNet+SFace)";
+  }
+  function aiHandleResult(m){
+    var item = items[m.id];
+    if(!item) return;
+    if(m.task === "dino" && m.vec) item.dinoVec = m.vec;
+    if(m.task === "siglip" && m.scores){
+      item.catScores = m.scores;
+      var best = null, bestScore = -1;
+      Object.keys(m.scores).forEach(function(k){ if(m.scores[k] > bestScore){ bestScore = m.scores[k]; best = k; } });
+      item.category = bestScore >= 0.035 ? best : null;
+    }
+    if(m.task === "faces" && m.faces) item.faceVecs = m.faces.map(function(f){ return f.vec; });
+  }
+  async function aiBitmap(item, maxDim){
+    var img = await loadItemImage(item);
+    var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+    var scale = Math.min(1, maxDim / Math.max(W, H));
+    return await createImageBitmap(img, { resizeWidth:Math.max(1, Math.round(W*scale)), resizeHeight:Math.max(1, Math.round(H*scale)) });
+  }
+  /* Queue a model run over a list of items. Resolves when done/failed. */
+  function aiRun(task, list, maxDim){
+    return new Promise(function(resolve){
+      ai.queue.push({ task:task, list:list, maxDim:maxDim, resolve:resolve });
+      aiNextInQueue();
+    });
+  }
+  async function aiNextInQueue(){
+    if(ai.running || !ai.queue.length) return;
+    var job = ai.queue.shift();
+    ai.running = job.task;
+    ai.resolveRun = job.resolve;
+    aiSetStatus(job.task, aiTaskLabel(job.task) + ": loading model (first time downloads it)…");
+    try{
+      var payload = [], transfer = [];
+      for(var i=0;i<job.list.length;i++){
+        try{
+          var bmp = await aiBitmap(job.list[i], job.maxDim);
+          payload.push({ id:job.list[i].id, bitmap:bmp });
+          transfer.push(bmp);
+        }catch(e){ /* unreadable preview: skip, model just won't see it */ }
+      }
+      if(!payload.length) throw new Error("no readable photos");
+      aiWorker().postMessage({ type:"run", task:job.task, items:payload, labels:ai.cats }, transfer);
+    }catch(e){
+      aiSetStatus(job.task, aiTaskLabel(job.task) + " failed (" + (e.message || e) + ") — continuing without it.");
+      if(job.task === "dino"){ ai.dino = false; ai.dinoDone = true; }
+      if(job.task === "siglip"){ ai.siglip = false; ai.siglipDone = true; }
+      if(job.task === "faces"){ ai.faces = false; ai.peopleDone = true; }
+      ai.running = null;
+      var resolve = ai.resolveRun; ai.resolveRun = null;
+      if(resolve) resolve();
+      aiNextInQueue();
+    }
+  }
+  function aiCancelAll(){
+    ai.queue.forEach(function(j){ j.resolve(); });
+    ai.queue = [];
+    if(ai.worker && ai.running) ai.worker.postMessage({ type:"cancel" });
+  }
+  function aiReset(){
+    aiCancelAll();
+    ai.people = []; ai.peopleDone = false; ai.siglipDone = false; ai.dinoDone = false;
+    ai.catWinners = []; ai.catPicks = {}; ai.peopleFilter = null; ai.status = {};
+    aiSetStatus("dino", ""); aiSetStatus("siglip", ""); aiSetStatus("faces", "");
+  }
+  function cosine(a, b){
+    if(!a || !b || a.length !== b.length) return -1;
+    var s = 0; for(var i=0;i<a.length;i++) s += a[i]*b[i];
+    return s; // vectors arrive L2-normalised
+  }
+  /* Duplicate similarity: DINOv2 cosine when both photos have embeddings,
+     else the original difference hash. */
+  function aiSimilar(a, b, strict){
+    if(ai.dino && a.dinoVec && b.dinoVec){
+      return cosine(a.dinoVec, b.dinoVec) >= ai.dinoThr;
+    }
+    return hashDist(a.hash, b.hash) <= (strict ? 5 : 10);
+  }
+  /* Cluster face embeddings into people (greedy, SFace cosine >= 0.40;
+     OpenCV's same-person threshold is 0.363, slightly stricter here to
+     avoid merging different guests). */
+  function aiClusterPeople(){
+    ai.people = [];
+    items.forEach(function(it){
+      it.peopleIds = [];
+      (it.faceVecs || []).forEach(function(vec){
+        var best = null, bestSim = 0.40;
+        ai.people.forEach(function(p){
+          var s = cosine(vec, p.vec);
+          if(s > bestSim){ bestSim = s; best = p; }
+        });
+        if(!best){
+          best = { id:ai.people.length, name:"Person " + (ai.people.length+1), vec:vec, itemIds:{} };
+          ai.people.push(best);
+        } else {
+          // running-average centroid, renormalised
+          var v = new Float32Array(best.vec.length), n = Object.keys(best.itemIds).length;
+          for(var i=0;i<v.length;i++) v[i] = (best.vec[i]*n + vec[i]) / (n+1);
+          var s2 = 0; for(var j=0;j<v.length;j++) s2 += v[j]*v[j];
+          s2 = Math.sqrt(s2) || 1;
+          for(var k=0;k<v.length;k++) v[k] /= s2;
+          best.vec = v;
+        }
+        best.itemIds[it.id] = true;
+        if(it.peopleIds.indexOf(best.id) < 0) it.peopleIds.push(best.id);
+      });
+    });
+    // Biggest groups first; drop one-photo wonders from the strip only
+    ai.people.sort(function(a,b){ return Object.keys(b.itemIds).length - Object.keys(a.itemIds).length; });
+    ai.people.forEach(function(p, i){ p.id = i; if(/^Person \d+$/.test(p.name)) p.name = "Person " + (i+1); });
+    items.forEach(function(it){
+      it.peopleIds = ai.people.filter(function(p){ return p.itemIds[it.id]; }).map(function(p){ return p.id; });
+    });
+  }
+  function aiLabelsHTML(item){
+    var out = "";
+    if(ai.faces && item.peopleIds && item.peopleIds.length){
+      out += '<span class="desc">👤 ' + item.peopleIds.map(function(id){
+        var p = ai.people[id]; return p ? esc(p.name) : "";
+      }).filter(Boolean).join(", ") + '</span>';
+    }
+    if(ai.siglip && item.category){
+      out += '<span class="desc">🏷 ' + esc(item.category) + '</span>';
+    }
+    return out;
+  }
+  /* Category stage (after cull, before duels): best-of-category picks are
+     locked in as Selects and skip the duels, counting toward the target. */
+  function startCategoryStage(){
+    stage = "category";
+    show("category");
+    renderCategoryStage();
+    updateStats();
+    window.scrollTo({ top:0 });
+  }
+  function renderCategoryStage(){
+    var grid = $("catGrid");
+    if(!grid) return;
+    if(!ai.siglipDone){
+      $("catSub").innerHTML = "Category AI is still reading your photos — this fills in as it goes. You can skip and go straight to the duels.";
+      grid.innerHTML = "";
+      return;
+    }
+    var byCat = {};
+    pool.forEach(function(it){
+      if(!it.category) return;
+      (byCat[it.category] = byCat[it.category] || []).push(it);
+    });
+    var cats = ai.cats.filter(function(c){ return byCat[c] && byCat[c].length >= 2; });
+    if(!cats.length){
+      $("catSub").innerHTML = "No category had 2 or more photos to choose between — straight to the duels.";
+      grid.innerHTML = "";
+      return;
+    }
+    $("catSub").innerHTML = "Pick the best shot in each category. Winners are <b>locked in as Selects</b> and skip the duels, counting toward your target of <b>" + selectsTarget + "</b>. Pick none, one, or several per category — or skip entirely.";
+    grid.innerHTML = cats.map(function(cat){
+      var list = byCat[cat].slice().sort(function(a,b){
+        return (b.catScores[cat]||0) - (a.catScores[cat]||0);
+      }).slice(0, 12);
+      return '<div class="catblock"><h3>' + esc(cat) + ' <span class="ccount">' + byCat[cat].length + ' photos</span></h3>' +
+        '<div class="cgrid">' + list.map(function(it){
+          var picked = !!ai.catPicks[it.id];
+          return '<div class="ccard' + (picked ? " sel" : "") + '">' +
+            '<img src="' + it.url + '" alt="">' +
+            '<div class="cmeta"><span class="cname">' + esc(it.name) + '</span>' + aiLabelsHTML(it) +
+            '<button class="btn small' + (picked ? " primary" : "") + '" type="button" data-catpick="' + it.id + '">' +
+            (picked ? "★ Best of " + esc(cat) : "Pick as best") + '</button></div></div>';
+        }).join("") + '</div></div>';
+    }).join("");
+    var n = Object.keys(ai.catPicks).length;
+    $("btnCatContinue").textContent = n
+      ? "Continue to duels — " + n + " category winner" + (n===1?"":"s") + " locked as Selects"
+      : "Continue to duels — no category picks";
+  }
+  function finishCategoryStage(){
+    ai.catWinners = Object.keys(ai.catPicks).map(function(id){ return items[+id]; }).filter(Boolean);
+    startMainRanking();
+  }
+  /* People strip on the contact sheet: coverage check + rename + filter. */
+  function renderPeopleStrip(){
+    var el = $("peopleStrip");
+    if(!el) return;
+    if(!ai.faces || !ai.peopleDone || !ai.people.length){ el.innerHTML = ""; el.classList.add("hidden"); return; }
+    var g = contactGroups();
+    var selectIds = {};
+    g.Selects.forEach(function(e){ selectIds[e.item.id] = true; });
+    var shown = ai.people.filter(function(p){ return Object.keys(p.itemIds).length >= 2; }).slice(0, 30);
+    if(!shown.length){ el.innerHTML = ""; el.classList.add("hidden"); return; }
+    el.classList.remove("hidden");
+    el.innerHTML = '<h3>People in this folder</h3>' +
+      '<p class="cnote">Grouped by face, on this device only. Rename anyone, tap a name to filter the sheet to their photos. ' +
+      '<b>0 in Selects</b> means nobody picked a shot of them yet.</p>' +
+      '<div class="peoplechips">' + shown.map(function(p){
+        var total = Object.keys(p.itemIds).length;
+        var inSel = Object.keys(p.itemIds).filter(function(id){ return selectIds[id]; }).length;
+        var active = ai.peopleFilter === p.id;
+        return '<span class="personchip' + (active ? " on" : "") + (inSel===0 ? " missing" : "") + '">' +
+          '<button type="button" class="personname" data-person="' + p.id + '" title="Filter to this person">' + esc(p.name) + '</button>' +
+          '<span class="personcount">' + inSel + ' in Selects · ' + total + ' photos</span>' +
+          '<button type="button" class="personrename" data-rename="' + p.id + '" title="Rename">✎</button></span>';
+      }).join("") + '</div>' +
+      (ai.peopleFilter !== null ? '<p class="cnote">Showing only <b>' + esc(ai.people[ai.peopleFilter].name) + '</b> — tap their name again to clear.</p>' : "");
+  }
+  function applyPeopleFilter(){
+    if(ai.peopleFilter === null) return;
+    var p = ai.people[ai.peopleFilter];
+    if(!p) return;
+    document.querySelectorAll("#contactSections .ccard[data-cid]").forEach(function(card){
+      var id = card.getAttribute("data-cid");
+      card.style.display = p.itemIds[id] ? "" : "none";
+    });
+  }
+
+
+  $("btnAiCancel").addEventListener("click", function(){ aiCancelAll(); aiSetStatus("dino",""); aiSetStatus("siglip",""); aiSetStatus("faces",""); });
+  $("aiDinoThr").addEventListener("input", function(){ $("aiDinoThrVal").textContent = Number(this.value).toFixed(2); });
+  $("catGrid").addEventListener("click", function(e){
+    var t = e.target, id = t && t.getAttribute && t.getAttribute("data-catpick");
+    if(id == null) return;
+    if(ai.catPicks[id]) delete ai.catPicks[id]; else ai.catPicks[id] = true;
+    renderCategoryStage(); updateStats();
+  });
+  $("btnCatContinue").addEventListener("click", finishCategoryStage);
+  $("btnCatSkip").addEventListener("click", function(){ ai.catPicks = {}; finishCategoryStage(); });
+  $("peopleStrip").addEventListener("click", function(e){
+    var t = e.target;
+    var pid = t && t.getAttribute && t.getAttribute("data-person");
+    var rid = t && t.getAttribute && t.getAttribute("data-rename");
+    if(pid != null){
+      ai.peopleFilter = ai.peopleFilter === +pid ? null : +pid;
+      if(ai.peopleFilter !== null){ contactExpanded.Others = true; contactExpanded.Rejects = true; contactShow.Others = 9999; contactShow.Rejects = 9999; }
+      renderContact();
+    } else if(rid != null){
+      var p = ai.people[+rid];
+      var name = window.prompt("Name for this person:", p.name);
+      if(name && name.trim()){ p.name = name.trim().slice(0, 40); renderContact(); refreshQBoxes(); }
+    }
+  });
+  aiLoadPrefs();
   if(!FS_SUPPORTED) $("browserNotice").classList.add("show");
   show("empty");
 })();
