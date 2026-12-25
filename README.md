@@ -19,7 +19,7 @@ https://bthompson91.github.io/photoselects/
 5. **Contact sheet, then sort** — check Selects, then sort into
    Selects / Others / Rejects folders (Chrome/Edge) or download a ZIP.
 
-Camera RAW is ranked by its embedded JPEG preview. Progress saves in the
+Camera RAW is ranked by its embedded JPEG preview. RAW+JPG pairs with the same filename in the same folder show as one photo (the JPG, badged RAW+JPG) and both files move together when sorted or zipped. Progress saves in the
 browser, keyed to the folder.
 
 ## Optional AI helpers (off by default)

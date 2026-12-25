@@ -217,7 +217,8 @@
   .ccard img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--surface2)}
   .ccard .cmeta{padding:8px 10px 10px;display:flex;flex-direction:column;gap:5px}
   .ccard .crank{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:13px}
-  .ccard .cname{font-size:12px;font-weight:600;line-height:1.3;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .ccard .pairbadge{font-size:10px;font-weight:700;letter-spacing:.04em;color:var(--select);border:1px solid var(--select);border-radius:4px;padding:0 4px;margin-left:6px;vertical-align:middle;white-space:nowrap}
+  .cname{font-size:12px;font-weight:600;line-height:1.3;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .ccard label{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13.5px;cursor:pointer;margin-top:2px}
   .ccard input[type="checkbox"]{width:21px;height:21px;accent-color:var(--select);cursor:pointer;flex:0 0 auto}
   .ccard .cgroup{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
@@ -399,7 +400,7 @@
       <div class="error" id="loadError" role="alert"></div>
     </div>
     <div class="steps">
-      <div class="step"><div class="n">STEP 1</div><h3>Set your Selects target, then pick a folder</h3><p>Any folder of JPG, PNG, WebP, GIF or SVG images — camera RAW too, ranked by its embedded JPEG preview. Subfolders included. Files with no preview are left out unless you choose to convert them.</p></div>
+      <div class="step"><div class="n">STEP 1</div><h3>Set your Selects target, then pick a folder</h3><p>Any folder of JPG, PNG, WebP, GIF or SVG images — camera RAW too, ranked by its embedded JPEG preview. RAW+JPG pairs with the same name show as one photo (the JPG) and both files move together. Subfolders included. Files with no preview are left out unless you choose to convert them.</p></div>
       <div class="step"><div class="n">STEP 2</div><h3>Quality filter, duplicates, single-photo cull, then the Top-K duels</h3><p><b>Quality filter</b> — seriously flagged photos (closed eyes, bad focus, severe exposure) wait in a review pile; pull any back, or they go to Others.<br><b>Duplicates</b> — same-angle batches go head-to-head; only the best of each angle goes forward.<br><b>Single-photo cull</b> — one at a time: swipe right / Keep (→) to keep, swipe left / Reject (←) to reject.<br><b>Duels</b> — Top-K: knockout pairs down to 2× your target (losers to Others for now), merge-sort only those survivors, then a wildcard rescue for photos beaten only by a top-10 winner. Seeded strongest vs weakest. Progress saves in this browser — close the tab and resume anytime.</p></div>
       <div class="step"><div class="n">STEP 3</div><h3>Check the contact sheet, then sort</h3><p>Review the ranked contact sheet — Selects fully shown, Others and Rejects collapsed. Tick or untick to adjust, then confirm to sort into Selects / Others / Rejects folders.</p></div>
     </div>
@@ -671,6 +672,59 @@
   }
   function isRawFile(f){
     return !!(f && RAW_EXT.test(f.name||""));
+  }
+  var JPEG_EXT = /\.jpe?g$/i;
+  function isJpegFile(f){ return !!(f && JPEG_EXT.test(f.name||"")); }
+  /* RAW+JPG pairing: identical basename (case-insensitive) in the SAME
+     folder, one JPEG + one or more RAW (extra JPEGs attach too) = ONE
+     entry. The JPEG is shown/analysed; attached files in entry.paired
+     move with it. Singles pass through unchanged. */
+  function pairKey(path){
+    var norm = String(path||"").replace(/\\/g,"/");
+    var slash = norm.lastIndexOf("/");
+    var dir = slash>=0 ? norm.slice(0,slash+1) : "";
+    var base = slash>=0 ? norm.slice(slash+1) : norm;
+    var dot = base.lastIndexOf(".");
+    if(dot>0) base = base.slice(0,dot);
+    return (dir+base).toLowerCase();
+  }
+  function pairRawJpg(list){
+    var groups = {}, order = [];
+    list.forEach(function(e){
+      var k = pairKey(e.path);
+      if(!groups[k]){ groups[k]=[]; order.push(k); }
+      groups[k].push(e);
+    });
+    var out = [];
+    order.forEach(function(k){
+      var g = groups[k];
+      var jpgs = g.filter(function(e){ return isJpegFile(e.file); });
+      var raws = g.filter(function(e){ return e.raw; });
+      var others = g.filter(function(e){ return !isJpegFile(e.file) && !e.raw; });
+      if(jpgs.length && raws.length){
+        var primary = jpgs[0];
+        primary.paired = raws.concat(jpgs.slice(1)).map(function(e){
+          return { file:e.file, path:e.path, name:e.file.name, raw:!!e.raw,
+                   fileHandle:e.fileHandle||null, parentHandle:e.parentHandle||null };
+        });
+        out.push(primary);
+        others.forEach(function(e){ out.push(e); });
+      } else {
+        g.forEach(function(e){ out.push(e); });
+      }
+    });
+    return out;
+  }
+  function pairedFiles(item){ return (item && item.paired) || []; }
+  function entryFileCount(item){ return 1 + pairedFiles(item).length; }
+  function totalFileCount(list){ return (list||items).reduce(function(n,it){ return n+entryFileCount(it); },0); }
+  function pairBadge(item){
+    var pf = pairedFiles(item);
+    if(!pf.length) return "";
+    var hasRaw = pf.some(function(e){ return e.raw; });
+    var label = hasRaw ? "RAW+JPG" : "+JPG";
+    var title = "Paired files move together: " + [item.name].concat(pf.map(function(e){return e.name;})).join(" + ");
+    return '<span class="pairbadge" title="'+esc(title)+'">'+label+'</span>';
   }
 
   /* ---------- RAW embedded-JPEG preview extraction ----------
@@ -946,7 +1000,10 @@
     }catch(e){}
   }
   function computeSessionKey(list){
-    var s = list.map(function(e){ var f=e.file||e; return (e.path||f.name||"")+"|"+(f.size||0)+"|"+(f.lastModified||0); }).sort().join(";;");
+    var parts = [];
+    list.forEach(function(e){ var f=e.file||e; parts.push((e.path||f.name||"")+"|"+(f.size||0)+"|"+(f.lastModified||0));
+      (e.paired||[]).forEach(function(pf){ parts.push(pf.path+"|"+(pf.file.size||0)+"|"+(pf.file.lastModified||0)); }); });
+    var s = parts.sort().join(";;");
     var h = 5381; for(var i=0;i<s.length;i++){ h = ((h<<5)+h+s.charCodeAt(i))>>>0; }
     return "photoselects:v2:"+h.toString(36)+":"+list.length;
   }
@@ -1102,7 +1159,8 @@
   function clearError(){ $("loadError").classList.remove("show"); }
 
   function updateStats(){
-    $("statTotal").textContent = items.length;
+    var _fc = totalFileCount(items);
+    $("statTotal").textContent = items.length + (_fc>items.length ? " ("+_fc+" files)" : "");
     $("statTarget").textContent = "Top " + selectsTarget + " = Selects";
     var pct = 0;
     var stageLabel = "Ranking";
@@ -1257,8 +1315,9 @@
       var path = entry.path || f.webkitRelativePath || f.name;
       var key = path + "|" + f.size + "|" + f.lastModified;
       if(seen[key]) return; seen[key]=1;
-      list.push({ file:f, path:path, raw:isRawFile(f) });
+      list.push({ file:f, path:path, raw:isRawFile(f), fileHandle:entry.fileHandle||null, parentHandle:entry.parentHandle||null });
     });
+    list = pairRawJpg(list);
     if(list.length===0){ showError("No images found there. Pick a folder or files containing JPG, PNG, WebP, GIF, SVG or camera RAW pictures."); return; }
     var rawTotal = list.filter(function(e){ return e.raw; }).length;
     var built = [];
@@ -1276,9 +1335,9 @@
           try{ url = await extractRawUrl(entry.file); }catch(e){ url = null; }
           rawDone++;
           if(!url){ skipped++; failedList.push({ file:entry.file, path:entry.path }); continue; }
-          built.push({ file:entry.file, path:entry.path, url:url, fileHandle:entry.fileHandle||null, parentHandle:entry.parentHandle||null });
+          built.push({ file:entry.file, path:entry.path, url:url, paired:entry.paired||[], fileHandle:entry.fileHandle||null, parentHandle:entry.parentHandle||null });
         } else {
-          built.push({ file:entry.file, path:entry.path, url:URL.createObjectURL(entry.file), fileHandle:entry.fileHandle||null, parentHandle:entry.parentHandle||null });
+          built.push({ file:entry.file, path:entry.path, url:URL.createObjectURL(entry.file), paired:entry.paired||[], fileHandle:entry.fileHandle||null, parentHandle:entry.parentHandle||null });
         }
       }
     } finally {
@@ -1304,7 +1363,7 @@
     // revoke old URLs
     items.forEach(function(it){ try{ URL.revokeObjectURL(it.url); }catch(e){} });
     items = built.map(function(entry,i){
-      return { id:i, name:entry.file.name, path:entry.path, url:entry.url, file:entry.file, fileHandle:entry.fileHandle||null, parentHandle:entry.parentHandle||null };
+      return { id:i, name:entry.file.name, path:entry.path, url:entry.url, file:entry.file, paired:entry.paired||[], fileHandle:entry.fileHandle||null, parentHandle:entry.parentHandle||null };
     });
     sessionKey = computeSessionKey(built);
     lockedSelects = []; filteredOut = []; preloadCache = {};
@@ -1776,7 +1835,7 @@
     $("filterSub").innerHTML = "<b>" + filteredOut.length + "</b> of " + filterPoolAll.length + " photos flagged with a serious quality issue";
     $("filterBar").innerHTML = filteredOut.length ? ("Filtered: <b>"+filteredOut.length+"</b> photos — "+parts) : "Pile empty — all pulled back. Continue with everything.";
     $("filterGrid").innerHTML = filteredOut.map(function(it){
-      return '<div class="filter-card"><img src="'+it.url+'" alt=""><div class="fmeta"><span class="fname">'+esc(it.name)+'</span>'+flagsHTML(it)+'<button class="btn small" type="button" data-pullback="'+it.id+'">Pull back into ranking</button></div></div>';
+      return '<div class="filter-card"><img src="'+it.url+'" alt=""><div class="fmeta"><span class="fname">'+esc(it.name)+'</span>'+pairBadge(it)+flagsHTML(it)+'<button class="btn small" type="button" data-pullback="'+it.id+'">Pull back into ranking</button></div></div>';
     }).join("") || '<p style="color:var(--muted)">Pile is empty.</p>';
   }
   function filterContinue(){
@@ -2445,7 +2504,7 @@
     return '<div class="ccard' + (sel ? " sel" : "") + '" data-cid="' + it.id + '">' +
       '<img src="' + it.url + '" alt="">' +
       '<div class="cmeta"><span class="crank">#' + e.rank + '</span>' +
-      '<span class="cname">' + esc(it.name) + '</span>' + flagsHTML(it) +
+      '<span class="cname">' + esc(it.name) + '</span>' + pairBadge(it) + flagsHTML(it) +
       '<label><input type="checkbox" data-cid="' + it.id + '"' + (sel ? " checked" : "") + '> Select</label>' +
       '<span class="cgroup">' + (sel ? "Selects" : "Others") + '</span></div></div>';
   }
@@ -2455,7 +2514,7 @@
     var rankLabel = e.locked ? '★ locked' : e.filtered ? 'filtered' : e.dupe ? 'dup' : '✕ out';
     return '<div class="ccard" data-cid="' + it.id + '"><img src="' + it.url + '" alt="">' +
       '<div class="cmeta"><span class="crank">' + rankLabel + '</span>' +
-      '<span class="cname">' + esc(it.name) + '</span>' + flagsHTML(it) + badge +
+      '<span class="cname">' + esc(it.name) + '</span>' + pairBadge(it) + flagsHTML(it) + badge +
       '<span class="cgroup">' + group + '</span></div></div>';
   }
   function renderContactSection(group, entries, gridId, showbarId, countId){
@@ -2553,7 +2612,7 @@
         ? (e.dupe ? '<span style="font-size:11px;color:var(--muted)" title="Duplicate — a better shot of the same angle was kept">dup</span>' : '<span style="color:var(--rejects)">✕</span>')
         : e.rank;
       var extra = e.dupe ? '<span class="rdesc">Duplicate — a better shot of this angle is ranked above</span>' : '';
-      return '<li class="rrow'+(e.rank===1?" top1":"")+'"><span class="rank">'+rankCell+'</span><img src="'+it.url+'" alt=""><span class="rmeta"><span class="rname">'+esc(it.name)+'</span>'+extra+flagsHTML(it)+'</span><span class="tierchip" style="background:'+GROUP_COLORS[e.group]+'" title="Group: '+e.group+'">'+e.group+'</span></li>';
+      return '<li class="rrow'+(e.rank===1?" top1":"")+'"><span class="rank">'+rankCell+'</span><img src="'+it.url+'" alt=""><span class="rmeta"><span class="rname">'+esc(it.name)+'</span>'+pairBadge(it)+extra+flagsHTML(it)+'</span><span class="tierchip" style="background:'+GROUP_COLORS[e.group]+'" title="Group: '+e.group+'">'+e.group+'</span></li>';
     }).join("");
     // Group board
     var groups = {Selects:[],Others:[],Rejects:[]};
@@ -2570,9 +2629,12 @@
     }).join("");
   }
   function rankingText(){
-    return sortedEntries().map(function(e){
-      return (e.rank===null ? "—" : e.rank) + ". [" + e.group + "] " + e.item.path;
-    }).join("\n");
+    var lines = [];
+    sortedEntries().forEach(function(e){
+      lines.push((e.rank===null ? "—" : e.rank) + ". [" + e.group + "] " + e.item.path);
+      pairedFiles(e.item).forEach(function(pf){ lines.push("    + [" + e.group + "] " + pf.path + " (paired, moves with above)"); });
+    });
+    return lines.join("\n");
   }
   /* ---------- Success statistics ---------- */
   var KNOWN_FLAGS = [
@@ -2604,8 +2666,10 @@
     var batchesSorted = dupeBatchRecords.slice().sort(function(a,b){ return b.losers.length - a.losers.length; });
     var totalRanked = ranked.length;
     var totalPhotos = entries.length;
+    var totalFiles = entries.reduce(function(n,e){ return n+entryFileCount(e.item); },0);
+    var pairedEntries = entries.filter(function(e){ return pairedFiles(e.item).length; }).length;
     var moved = sortInfo ? (sortInfo.moved != null ? sortInfo.moved : totalPhotos) : totalPhotos;
-    return { counts:counts, totalRanked:totalRanked, totalPhotos:totalPhotos, totalMoved:moved, rejectsCount:rejects.length, reasons:reasons, otherFlags:otherFlags, duplicateTotal:dupeLosers.length, batches:batchesSorted, sortInfo:sortInfo || null };
+    return { counts:counts, totalRanked:totalRanked, totalPhotos:totalPhotos, totalFiles:totalFiles, pairedEntries:pairedEntries, totalMoved:moved, rejectsCount:rejects.length, reasons:reasons, otherFlags:otherFlags, duplicateTotal:dupeLosers.length, batches:batchesSorted, sortInfo:sortInfo || null };
   }
   function statsTextLines(stats){
     var lines = [];
@@ -2614,7 +2678,7 @@
     lines.push("Others: " + stats.counts.Others);
     lines.push("Rejects: " + stats.counts.Rejects);
     lines.push("Total ranked: " + stats.totalRanked);
-    lines.push("Total photos sorted: " + stats.totalPhotos);
+    lines.push("Total photos sorted: " + stats.totalPhotos + (stats.totalFiles>stats.totalPhotos ? " (" + stats.totalFiles + " files — " + stats.pairedEntries + " RAW+JPG pairs move together)" : ""));
     lines.push("Total moved / included in ZIP: " + stats.totalMoved);
     lines.push("");
     lines.push("Why photos were rejected — this folder (from the quality flags computed for each photo; a photo can have more than one flag)");
@@ -2643,9 +2707,11 @@
   }
   function exportCsv(){
     var stats = computeStats(lastSort);
-    var rows = sortedEntries().map(function(e){
-      var name = '"' + String(e.item.path).replace(/"/g,'""') + '"';
-      return (e.rank===null ? "" : e.rank) + "," + e.group + "," + name;
+    var rows = [];
+    sortedEntries().forEach(function(e){
+      [e.item.path].concat(pairedFiles(e.item).map(function(pf){ return pf.path; })).forEach(function(path){
+        rows.push((e.rank===null ? "" : e.rank) + "," + e.group + "," + '"' + String(path).replace(/"/g,'""') + '"');
+      });
     });
     var out = "rank,group,file\n" + rows.join("\n");
     out += "\n\nsummary,,\n";
@@ -2679,8 +2745,8 @@
     var isZip = sortInfo && sortInfo.kind === "zip";
     $("successTitle").textContent = isZip ? "ZIP downloaded — all sorted" : "All sorted — files moved";
     $("successSub").textContent = isZip
-      ? "Your ZIP contains " + stats.totalPhotos + " photos sorted into Selects, Rejects and Others folders, under their original filenames."
-      : (stats.totalMoved + " of " + stats.totalPhotos + " photos were moved into Selects, Rejects and Others folders" + (sortInfo && sortInfo.destName ? " inside “" + sortInfo.destName + "”" : "") + (sortInfo && sortInfo.copied ? " (" + sortInfo.copied + " copied — originals couldn't be removed)" : "") + (sortInfo && sortInfo.failed ? " · " + sortInfo.failed + " failed" : "") + ".");
+      ? "Your ZIP contains " + stats.totalPhotos + " photos" + (stats.totalFiles>stats.totalPhotos ? " (" + stats.totalFiles + " files, RAW+JPG pairs together)" : "") + " sorted into Selects, Rejects and Others folders, under their original filenames."
+      : (stats.totalMoved + " files for " + stats.totalPhotos + " photos were moved into Selects, Rejects and Others folders" + (sortInfo && sortInfo.destName ? " inside “" + sortInfo.destName + "”" : "") + (sortInfo && sortInfo.copied ? " (" + sortInfo.copied + " copied — originals couldn't be removed)" : "") + (sortInfo && sortInfo.failed ? " · " + sortInfo.failed + " failed" : "") + ".");
     var cards = [
       { n:stats.counts.Selects, l:"Selects", c:"var(--select)" },
       { n:stats.counts.Others, l:"Others", c:"var(--others)" },
@@ -2755,7 +2821,8 @@
     var desc = $("sortDesc");
     var counts = {Selects:0, Others:0, Rejects:0};
     sortedEntries().forEach(function(e){ counts[e.group]++; });
-    var summary = "<b>" + counts.Selects + "</b> Selects · <b>" + counts.Others + "</b> Others · <b>" + counts.Rejects + "</b> Rejects — original filenames kept. Nothing is uploaded.";
+    var _entries = sortedEntries(), _files = _entries.reduce(function(n,e){ return n+entryFileCount(e.item); },0);
+    var summary = "<b>" + counts.Selects + "</b> Selects · <b>" + counts.Others + "</b> Others · <b>" + counts.Rejects + "</b> Rejects" + (_files>_entries.length ? " — " + _entries.length + " photos, " + _files + " files (RAW+JPG pairs move together)" : "") + " — original filenames kept. Nothing is uploaded.";
     if(FS_SUPPORTED){
       $("btnSortFolders").classList.remove("hidden");
       $("btnZip").classList.remove("primary");
@@ -2805,40 +2872,50 @@
       }
       var entries = sortedEntries();
       var moved = 0, copiedOnly = 0, failed = 0, failedNames = [];
-      for(var i=0; i<entries.length; i++){
-        var it = entries[i].item;
-        var group = entries[i].group;
-        var tierDir = tierDirs[group];
-        setSortStatus("Sorting " + (i+1) + " of " + entries.length + " — " + it.name + " → " + group + "/");
-        await new Promise(function(r){ setTimeout(r, 20); });
-        var doneMove = false;
-        // Already sitting in its target folder? Nothing to do.
-        if(it.parentHandle === tierDir){ moved++; continue; }
-        // Try a native move first where the browser supports it.
-        if(it.fileHandle && typeof it.fileHandle.move === "function"){
-          try{ await it.fileHandle.move(tierDir, it.name); doneMove = true; }catch(e){ doneMove = false; }
+      var totalFiles = entries.reduce(function(n,e){ return n+entryFileCount(e.item); },0);
+      var fileIdx = 0;
+      async function moveOne(rec, tierDir){
+        // rec: {name,file,fileHandle,parentHandle} — returns moved|copied|failed
+        if(rec.parentHandle === tierDir) return "moved";
+        if(rec.fileHandle && typeof rec.fileHandle.move === "function"){
+          try{ await rec.fileHandle.move(tierDir, rec.name); rec.parentHandle = tierDir; return "moved"; }catch(e){}
         }
-        if(doneMove){ moved++; it.parentHandle = tierDir; continue; }
-        // Fallback: copy into the tier folder, then delete the original.
         try{
-          var fileObj = it.file;
-          if(!fileObj && it.fileHandle) fileObj = await it.fileHandle.getFile();
+          var fileObj = rec.file;
+          if(!fileObj && rec.fileHandle) fileObj = await rec.fileHandle.getFile();
           if(!fileObj) throw new Error("no file data");
-          var destFile = await tierDir.getFileHandle(it.name, { create:true });
+          var destFile = await tierDir.getFileHandle(rec.name, { create:true });
           var writable = await destFile.createWritable();
           await writable.write(fileObj);
           await writable.close();
           var deleted = false;
-          if(it.parentHandle){
-            try{ await it.parentHandle.removeEntry(it.name); deleted = true; }catch(e){ deleted = false; }
+          if(rec.parentHandle){
+            try{ await rec.parentHandle.removeEntry(rec.name); deleted = true; }catch(e){ deleted = false; }
           }
-          if(deleted){ moved++; it.parentHandle = tierDir; try{ it.fileHandle = destFile; }catch(e){} }
-          else copiedOnly++;
-        }catch(e){ failed++; failedNames.push(it.name); }
+          if(deleted){ rec.parentHandle = tierDir; try{ rec.fileHandle = destFile; }catch(e){} return "moved"; }
+          return "copied";
+        }catch(e){ return "failed"; }
+      }
+      for(var i=0; i<entries.length; i++){
+        var it = entries[i].item;
+        var group = entries[i].group;
+        var tierDir = tierDirs[group];
+        var recs = [{ name:it.name, file:it.file, fileHandle:it.fileHandle, parentHandle:it.parentHandle, primary:true }]
+          .concat(pairedFiles(it));
+        for(var r=0; r<recs.length; r++){
+          fileIdx++;
+          setSortStatus("Sorting " + fileIdx + " of " + totalFiles + " files — " + recs[r].name + " → " + group + "/");
+          await new Promise(function(res){ setTimeout(res, 20); });
+          var result = await moveOne(recs[r], tierDir);
+          if(recs[r].primary){ it.parentHandle = recs[r].parentHandle; it.fileHandle = recs[r].fileHandle; }
+          if(result==="moved") moved++;
+          else if(result==="copied") copiedOnly++;
+          else { failed++; failedNames.push(recs[r].name); }
+        }
       }
       var msg = "Done — " + moved + " moved" + (copiedOnly ? ", " + copiedOnly + " copied (the original couldn't be removed, e.g. it was loaded as an individual file rather than from a folder, so a copy was left in its group folder and the original is untouched)" : "") + (failed ? ", " + failed + " failed (" + failedNames.slice(0,4).join(", ") + (failedNames.length>4 ? "…" : "") + ")" : "") + ". Files are in the Selects, Rejects and Others folders inside “" + (destRoot.name || "the picked folder") + "”.";
       sortBusy = false; renderSortPanel(); setSortStatus(msg);
-      if(moved + copiedOnly > 0){ showSuccess({ kind:"folders", moved:moved + copiedOnly, copied:copiedOnly, failed:failed, total:entries.length, destName:(destRoot.name || "the picked folder") }); }
+      if(moved + copiedOnly > 0){ showSuccess({ kind:"folders", moved:moved + copiedOnly, copied:copiedOnly, failed:failed, total:totalFiles, destName:(destRoot.name || "the picked folder") }); }
     }catch(e){
       sortBusy = false; renderSortPanel();
       setSortStatus("Sorting didn't finish: " + (e && e.message ? e.message : "something went wrong") + ". No files were uploaded; anything already moved stays where it was moved to.");
@@ -2865,31 +2942,37 @@
     var dosTime = ((now.getHours()&31)<<11) | ((now.getMinutes()&63)<<5) | ((now.getSeconds()>>1)&31);
     var dosDate = (((Math.max(now.getFullYear(),1980)-1980)&127)<<9) | (((now.getMonth()+1)&15)<<5) | (now.getDate()&31);
     var entries = sortedEntries();
+    var totalFiles = entries.reduce(function(n,e){ return n+entryFileCount(e.item); },0);
+    var fileIdx = 0;
     for(var i=0;i<entries.length;i++){
       var it = entries[i].item;
       var group = entries[i].group;
-      var fileObj = it.file;
-      if(!fileObj && it.fileHandle) fileObj = await it.fileHandle.getFile();
-      if(!fileObj) continue;
-      setSortStatus("Building ZIP — adding " + (i+1) + " of " + entries.length + " (" + it.name + ")…");
-      await new Promise(function(r){ setTimeout(r, 10); });
-      var data = new Uint8Array(await fileObj.arrayBuffer());
-      var nameBytes = enc.encode(group + "/" + it.name);
-      var crc = crc32(data);
-      var localOff = offset;
-      var lh = new DataView(new ArrayBuffer(30));
-      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
-      lh.setUint16(8, 0, true); lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true);
-      lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
-      lh.setUint16(26, nameBytes.length, true); lh.setUint16(28, 0, true);
-      push(new Uint8Array(lh.buffer)); push(nameBytes); push(data);
-      var ch = new DataView(new ArrayBuffer(46));
-      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
-      ch.setUint16(10, 0, true); ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true);
-      ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
-      ch.setUint16(28, nameBytes.length, true); ch.setUint32(42, localOff, true);
-      central.push(new Uint8Array(ch.buffer)); central.push(nameBytes);
-      entryCount++;
+      var recs = [{ name:it.name, file:it.file, fileHandle:it.fileHandle }].concat(pairedFiles(it));
+      for(var r=0;r<recs.length;r++){
+        fileIdx++;
+        var fileObj = recs[r].file;
+        if(!fileObj && recs[r].fileHandle) fileObj = await recs[r].fileHandle.getFile();
+        if(!fileObj) continue;
+        setSortStatus("Building ZIP — adding " + fileIdx + " of " + totalFiles + " files (" + recs[r].name + ")…");
+        await new Promise(function(res){ setTimeout(res, 10); });
+        var data = new Uint8Array(await fileObj.arrayBuffer());
+        var nameBytes = enc.encode(group + "/" + recs[r].name);
+        var crc = crc32(data);
+        var localOff = offset;
+        var lh = new DataView(new ArrayBuffer(30));
+        lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+        lh.setUint16(8, 0, true); lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true);
+        lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
+        lh.setUint16(26, nameBytes.length, true); lh.setUint16(28, 0, true);
+        push(new Uint8Array(lh.buffer)); push(nameBytes); push(data);
+        var ch = new DataView(new ArrayBuffer(46));
+        ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+        ch.setUint16(10, 0, true); ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true);
+        ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+        ch.setUint16(28, nameBytes.length, true); ch.setUint32(42, localOff, true);
+        central.push(new Uint8Array(ch.buffer)); central.push(nameBytes);
+        entryCount++;
+      }
     }
     var centralSize = 0; central.forEach(function(p){ centralSize += p.length; });
     var end = new DataView(new ArrayBuffer(22));
@@ -2910,7 +2993,7 @@
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
       sortBusy = false; renderSortPanel();
       setSortStatus("ZIP downloaded — inside it are Selects, Rejects and Others folders with the files sorted into them, under their original filenames.");
-      showSuccess({ kind:"zip", moved:sortedEntries().length, copied:0, failed:0, total:sortedEntries().length, destName:"sorted-by-group.zip" });
+      showSuccess({ kind:"zip", moved:totalFileCount(sortedEntries().map(function(e){return e.item;})), copied:0, failed:0, total:totalFileCount(sortedEntries().map(function(e){return e.item;})), destName:"sorted-by-group.zip" });
     }catch(e){
       sortBusy = false; renderSortPanel();
       setSortStatus("The ZIP couldn't be built: " + (e && e.message ? e.message : "something went wrong") + ".");
@@ -3510,7 +3593,7 @@
           var picked = !!ai.catPicks[it.id];
           return '<div class="ccard' + (picked ? " sel" : "") + '">' +
             '<img src="' + it.url + '" alt="">' +
-            '<div class="cmeta"><span class="cname">' + esc(it.name) + '</span>' + aiLabelsHTML(it) +
+            '<div class="cmeta"><span class="cname">' + esc(it.name) + '</span>' + pairBadge(it) + aiLabelsHTML(it) +
             '<button class="btn small' + (picked ? " primary" : "") + '" type="button" data-catpick="' + it.id + '">' +
             (picked ? "★ Best of " + esc(cat) : "Pick as best") + '</button></div></div>';
         }).join("") + '</div></div>';
