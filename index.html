@@ -94,6 +94,30 @@
   body.wide-arena .arena{gap:10px}
   body.wide-arena .pick .imgwrap{aspect-ratio:auto;height:min(72vh,42vw)}
   @media(max-width:520px){body.wide-arena .wrap{padding-left:6px;padding-right:6px}body.wide-arena .arena{gap:6px}body.wide-arena .pick .imgwrap{height:min(58vh,74vw)}}
+  /* Single-photo cull: preview fills the available display, same idea as
+     wide-arena. Full viewport width, height = viewport minus the chrome
+     (stats/progress/head/meta/actions), compacted in this stage so the
+     photo gets the space and Keep/Reject stay reachable without scrolling.
+     contain, never cropped/distorted; portrait fills height, landscape
+     fills width or height, whichever binds first. */
+  .cull-card{max-width:640px;margin:0 auto;background:var(--surface);border:2px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow);touch-action:pan-y}
+  .cull-imgwrap{background:var(--surface2);aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .cull-imgwrap img{width:100%;height:100%;object-fit:contain;display:block}
+  .cull-meta{padding:12px 14px}
+  .cull-name{font-weight:700;font-size:15px;word-break:break-word}
+  body.wide-cull .wrap{max-width:none;padding:10px 10px 24px}
+  body.wide-cull .statsbar{margin-bottom:8px}
+  body.wide-cull .progress{padding:9px 14px 8px;margin-bottom:10px}
+  body.wide-cull .progress-track{height:9px;margin:6px 0 5px}
+  body.wide-cull .duel-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;text-align:left;margin:0 0 8px}
+  body.wide-cull .duel-head h2{font-size:20px}
+  body.wide-cull .cull-card{max-width:none}
+  body.wide-cull .cull-imgwrap{aspect-ratio:auto;height:min(72vh,120vw);height:clamp(300px,calc(100dvh - 340px),82dvh)}
+  body.wide-cull .cull-meta{padding:8px 12px}
+  body.wide-cull #cullQ{margin-top:6px;min-height:0}
+  body.wide-cull .duel-actions{margin-top:10px}
+  body.wide-cull .keys{margin-top:6px}
+  @media(max-width:520px){body.wide-cull .wrap{padding:8px 6px 18px}body.wide-cull .cull-imgwrap{height:clamp(260px,calc(100dvh - 380px),70dvh)}}
   @media(max-width:520px){.arena{gap:9px}}
   .pick{appearance:none;border:2px solid var(--line);background:var(--surface);border-radius:20px;padding:0;cursor:pointer;overflow:hidden;text-align:left;font:inherit;color:var(--text);display:flex;flex-direction:column;transition:border-color .12s,transform .12s;box-shadow:var(--shadow)}
   .pick:hover{border-color:var(--accent);transform:translateY(-2px)}
@@ -224,7 +248,7 @@
   .ccard img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--surface2)}
   .ccard .cmeta{padding:8px 10px 10px;display:flex;flex-direction:column;gap:5px}
   .ccard .crank{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:13px}
-  .ccard .pairbadge{font-size:10px;font-weight:700;letter-spacing:.04em;color:var(--select);border:1px solid var(--select);border-radius:4px;padding:0 4px;margin-left:6px;vertical-align:middle;white-space:nowrap}
+  .pairbadge{font-size:10px;font-weight:700;letter-spacing:.04em;color:var(--select);border:1px solid var(--select);border-radius:4px;padding:0 4px;margin-left:6px;vertical-align:middle;white-space:nowrap}
   .cname{font-size:12px;font-weight:600;line-height:1.3;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .ccard label{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13.5px;cursor:pointer;margin-top:2px}
   .ccard input[type="checkbox"]{width:21px;height:21px;accent-color:var(--select);cursor:pointer;flex:0 0 auto}
@@ -500,9 +524,9 @@
       <h2>Quick cull — one photo at a time</h2>
       <p id="cullSub">Swipe right or press Keep to send this photo forward to ranking. Swipe left or press Reject to put it in Rejects.</p>
     </div>
-    <div id="cullCard" style="max-width:640px;margin:0 auto;background:var(--surface);border:2px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow);touch-action:pan-y">
-      <div style="background:var(--surface2);aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;overflow:hidden"><img id="cullImg" alt="" style="width:100%;height:100%;object-fit:contain;display:block"></div>
-      <div style="padding:12px 14px"><div id="cullName" style="font-weight:700;font-size:15px;word-break:break-word"></div><div class="qbox" id="cullQ" style="margin-top:8px"></div></div>
+    <div id="cullCard" class="cull-card">
+      <div class="cull-imgwrap"><img id="cullImg" alt=""></div>
+      <div class="cull-meta"><div id="cullName" class="cull-name"></div><div class="qbox" id="cullQ" style="margin-top:8px"></div></div>
     </div>
     <p class="swipe-hint">Swipe <b>→ right</b> to keep &nbsp;·&nbsp; swipe <b>← left</b> to reject. Vertical scrolling still works.</p>
     <div class="duel-actions">
@@ -1147,6 +1171,7 @@
   /* ---------- Views ---------- */
   function show(view){
     document.body.classList.toggle("wide-arena", view==="duel" || view==="dupe");
+    document.body.classList.toggle("wide-cull", view==="cull");
     $("viewEmpty").classList.toggle("hidden", view!=="empty");
     $("viewDuel").classList.toggle("hidden", view!=="duel");
     $("viewDupe").classList.toggle("hidden", view!=="dupe");
@@ -1788,7 +1813,7 @@
     if(cullIdx >= cullList.length){ finishCullStage(); return; }
     cullCurrent = cullList[cullIdx];
     $("cullImg").src = cullCurrent.url; $("cullImg").alt = cullCurrent.name;
-    $("cullName").textContent = cullCurrent.name;
+    $("cullName").innerHTML = esc(cullCurrent.name) + pairBadge(cullCurrent);
     $("cullSub").innerHTML = "Photo <b>" + (cullIdx+1) + " of " + cullList.length + "</b> · <b>" + cullRejected.length + "</b> rejected so far · kept photos go forward to the head-to-head ranking";
     renderQBox($("cullQ"), cullCurrent);
     if(cullList[cullIdx+1]) preloadItem(cullList[cullIdx+1]);
