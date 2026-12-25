@@ -199,8 +199,14 @@
   .tieritems img{width:56px;height:56px;object-fit:cover;border-radius:8px;background:var(--surface2)}
   .tieritems .empty{color:var(--muted);font-size:13px;padding:8px 4px}
   .exportbar{display:flex;gap:9px;flex-wrap:wrap;margin-top:20px}
-  .loadstatus{margin:16px auto 0;font-size:14px;color:var(--muted);max-width:560px}
+  .loadstatus{margin:18px auto 0;font-size:16px;color:var(--muted);max-width:560px;line-height:1.5}
   .loadstatus b{color:var(--text)}
+  .loadstatus .spinner{display:inline-block;width:15px;height:15px;margin-right:9px;vertical-align:-2px;border:3px solid var(--surface2);border-top-color:var(--accent);border-radius:50%;animation:loadspin .8s linear infinite}
+  @keyframes loadspin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.loadstatus .spinner{animation:none}}
+  .loadbar{height:14px;background:var(--surface2);border-radius:999px;overflow:hidden;margin:10px 0 6px}
+  .loadbar i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .2s ease;width:0%}
+  .loadstatus .loadpct{font-family:"JetBrains Mono",monospace;font-weight:700;color:var(--text)}
 
   /* Un-previewable files / optional conversion */
   .fallbackbar{display:none;background:#fff6da;border:1px solid #dfb93c;border-radius:16px;padding:16px 18px;margin:0 0 18px;text-align:left}
@@ -333,6 +339,7 @@
     <span class="pill dim" id="statPlaced">0 placed</span>
     <span class="pill" id="statTarget">Top 20 = Selects</span>
     <span class="pill dim" id="statPicks">0 picks</span>
+    <span class="pill dim" id="statSaved" role="status">Not saved yet</span>
     <span class="pill dim hidden" id="statSkipped"></span>
     <span class="spacer"></span>
     <button class="btn small ghost" id="btnUndoTop" type="button">↩ Undo</button>
@@ -379,6 +386,16 @@
 
   <!-- EMPTY STATE -->
   <section id="viewEmpty">
+    <div class="resume-bar" id="resumeListBar" role="status">
+      <h3>Resume folder</h3>
+      <p>Saved sessions found in this browser. Pick one and re-select that folder (or one click if the folder permission is still held) — your decisions come back exactly where you left off.</p>
+      <div id="resumeList"></div>
+      <div style="margin-top:10px;display:flex;gap:9px;flex-wrap:wrap;align-items:center">
+        <button class="btn small" id="btnImportSession" type="button">Import session backup (.json)</button>
+        <input type="file" id="inputSession" accept=".json,application/json" class="hidden">
+        <span style="font-size:13px;color:var(--muted)">Restores a backed-up session, then asks for its folder.</span>
+      </div>
+    </div>
     <div class="setup" aria-label="Ranking settings">
       <div class="field">
         <label for="inputTarget">Selects target</label>
@@ -970,6 +987,69 @@
   }
   function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
 
+  /* ---------- Lazy downscaled thumbnails ----------
+     Grids/strips must never decode full-res photos: 719 full-size
+     decodes on the contact/results page blew the tab. Thumbs are
+     generated at ~320px only when scrolled near, cached per item. */
+  var thumbCache = {}, thumbObserver = null, thumbQueue = [], thumbBusy = 0;
+  function thumbImg(it, extra){
+    return '<img class="lazythumb" data-tid="' + it.id + '" alt=""' + (extra||"") + '>';
+  }
+  function observeThumbs(root){
+    var imgs = (root||document).querySelectorAll("img.lazythumb[data-tid]:not([data-done])");
+    if(!window.IntersectionObserver){ imgs.forEach(queueThumb); return; }
+    if(!thumbObserver){
+      thumbObserver = new IntersectionObserver(function(entries){
+        entries.forEach(function(en){ if(en.isIntersecting){ thumbObserver.unobserve(en.target); queueThumb(en.target); } });
+      }, { rootMargin:"600px" });
+    }
+    imgs.forEach(function(img){ thumbObserver.observe(img); });
+  }
+  function queueThumb(img){
+    if(img.getAttribute("data-done")) return;
+    img.setAttribute("data-done","1");
+    thumbQueue.push(img); pumpThumbs();
+  }
+  function pumpThumbs(){
+    while(thumbBusy < 4 && thumbQueue.length){
+      var img = thumbQueue.shift();
+      var it = items[+img.getAttribute("data-tid")];
+      if(!it){ continue; }
+      if(thumbCache[it.id]){ img.src = thumbCache[it.id]; continue; }
+      thumbBusy++;
+      makeThumb(it).then(function(url){
+        thumbBusy--;
+        if(url){ thumbCache[it.id] = url; img.src = url; }
+        pumpThumbs();
+      });
+    }
+  }
+  async function makeThumb(it){
+    try{
+      var bmp = null;
+      if(window.createImageBitmap && it.file){
+        try{ bmp = await createImageBitmap(it.file, { resizeWidth:320, resizeQuality:"medium" }); }
+        catch(e){ bmp = await createImageBitmap(it.file); }
+      }
+      var src = bmp;
+      if(!src){
+        src = await new Promise(function(res, rej){
+          var im = new Image(); im.onload=function(){res(im);}; im.onerror=rej; im.src = it.url;
+        });
+      }
+      var W = src.naturalWidth||src.width, H = src.naturalHeight||src.height;
+      if(!W||!H) return it.url;
+      var scale = Math.min(1, 320/Math.max(W,H));
+      var c = document.createElement("canvas");
+      c.width = Math.max(2,Math.round(W*scale)); c.height = Math.max(2,Math.round(H*scale));
+      c.getContext("2d").drawImage(src,0,0,c.width,c.height);
+      if(src.close) src.close();
+      var blob = c.toBlob ? await new Promise(function(res){ c.toBlob(res,"image/jpeg",0.72); }) : null;
+      c.width=0; c.height=0;
+      return blob ? URL.createObjectURL(blob) : it.url;
+    }catch(e){ return it.url; }
+  }
+
   /* ---------- Quality score, severe flags, seeding, preload, save/resume ---------- */
   function qualityScore(item){
     var q = item && item.q, score = 100;
@@ -1005,10 +1085,14 @@
     seededOrder = true;
     return out;
   }
-  var preloadCache = {};
+  var preloadCache = {}, preloadOrder = [];
   function preloadItem(it){
-    if(!it || !it.url || preloadCache[it.id]) return; preloadCache[it.id]=1;
-    try{ var im = new Image(); im.src = it.url; if(im.decode) im.decode().catch(function(){}); }catch(e){}
+    if(!it || !it.url || preloadCache[it.id]) return;
+    try{
+      var im = new Image(); im.src = it.url; if(im.decode) im.decode().catch(function(){});
+      preloadCache[it.id] = im; preloadOrder.push(it.id);
+      while(preloadOrder.length > 6){ var old = preloadOrder.shift(); var oim = preloadCache[old]; delete preloadCache[old]; if(oim) oim.src = ""; }
+    }catch(e){}
   }
   function preloadNextPair(){
     try{
@@ -1034,55 +1118,317 @@
     var parts = [];
     list.forEach(function(e){ var f=e.file||e; parts.push((e.path||f.name||"")+"|"+(f.size||0)+"|"+(f.lastModified||0));
       (e.paired||[]).forEach(function(pf){ parts.push(pf.path+"|"+(pf.file.size||0)+"|"+(pf.file.lastModified||0)); }); });
-    var s = parts.sort().join(";;");
-    var h = 5381; for(var i=0;i<s.length;i++){ h = ((h<<5)+h+s.charCodeAt(i))>>>0; }
+    var str = parts.sort().join(";;");
+    var h = 5381; for(var i=0;i<str.length;i++){ h = ((h<<5)+h+str.charCodeAt(i))>>>0; }
     return "photoselects:v2:"+h.toString(36)+":"+list.length;
   }
   function pathsOf(arr){ return (arr||[]).map(function(it){ return it.path; }); }
   function runsToPaths(runs){ return (runs||[]).map(function(r){ return pathsOf(r); }); }
   function itemsByPaths(ps){ var by={}; items.forEach(function(it){ by[it.path]=it; }); return (ps||[]).map(function(p){ return by[p]; }).filter(Boolean); }
   function runsFromPaths(rp){ return (rp||[]).map(function(ps){ return itemsByPaths(ps); }).filter(function(r){ return r.length; }); }
+
+  /* ---------- Robust session save / resume ----------
+     State persists to IndexedDB after EVERY decision (debounced 300ms),
+     compact paths-only format. localStorage is the fallback and the
+     legacy location: old photoselects:v2:* saves are listed on the start
+     screen too, so a crashed session from before this change is
+     recoverable. Save failures are shown, never swallowed. */
+  var saveTimer = null, saveDirty = false, awaitingResume = null, resumeReport = "";
+  function idbOpen(){
+    return new Promise(function(res, rej){
+      if(!window.indexedDB){ rej(new Error("no indexedDB")); return; }
+      var rq = indexedDB.open("photoselects", 1);
+      rq.onupgradeneeded = function(){ rq.result.createObjectStore("sessions", { keyPath:"key" }); };
+      rq.onsuccess = function(){ res(rq.result); };
+      rq.onerror = function(){ rej(rq.error); };
+    });
+  }
+  function idbTx(mode, fn){
+    return idbOpen().then(function(db){
+      return new Promise(function(res, rej){
+        var tx = db.transaction("sessions", mode), store = tx.objectStore("sessions"), out;
+        try{ out = fn(store); }catch(e){ rej(e); return; }
+        tx.oncomplete = function(){ db.close(); res(out && out.result !== undefined ? out.result : out); };
+        tx.onerror = function(){ db.close(); rej(tx.error); };
+      });
+    });
+  }
+  function stagePct(){
+    if(stage==="filter") return 5;
+    if(stage==="dupe") return dupeBatches.length ? 5+Math.round(dupeIdx/dupeBatches.length*30) : 20;
+    if(stage==="cull") return cullList.length ? 40+Math.round(cullIdx/cullList.length*25) : 40;
+    if(stage==="category") return 62;
+    if(stage==="contact"||stage==="done"||finished) return 100;
+    if(stage==="main") return totalEstimated ? Math.min(99, 65+Math.round(Math.min(picks,totalEstimated)/totalEstimated*34)) : 65;
+    return 0;
+  }
+  function buildSaveData(){
+    var files = [];
+    items.forEach(function(it){ files.push({path:it.path, size:it.file?it.file.size:0});
+      (it.paired||[]).forEach(function(pf){ files.push({path:pf.path, size:pf.file?pf.file.size:0}); }); });
+    var catPicks = [], catInfo = {};
+    try{
+      catPicks = Object.keys(ai.catPicks).map(function(id){ var it=items[+id]; return it?it.path:null; }).filter(Boolean);
+      items.forEach(function(it){ if(it.category) catInfo[it.path] = { c:it.category, s:(it.catScores||{})[it.category]||0 }; });
+    }catch(e){}
+    var people = [];
+    try{ people = (ai.people||[]).map(function(p){ return { name:p.name, paths:Object.keys(p.itemIds).map(function(id){ var it=items[+id]; return it?it.path:null; }).filter(Boolean) }; }); }catch(e){}
+    return { v:3, key:sessionKey, savedAt:Date.now(), stage:stage, picks:picks,
+      selectsTarget:selectsTarget, dupeWindowSec:dupeWindowSec,
+      folderName:sourceDirName||((items[0]&&items[0].path.indexOf("/")>0)?items[0].path.split("/")[0]:""), photoCount:items.length, fileCount:files.length, pct:stagePct(), files:files,
+      ranked:pathsOf(ranked), rejected:pathsOf(rejected), locked:pathsOf(lockedSelects),
+      filtered:pathsOf(filteredOut), filterPool:pathsOf(typeof filterPoolAll!=="undefined"?filterPoolAll:[]),
+      culled:pathsOf(cullRejected), cullList:pathsOf(cullList), cullIdx:cullIdx,
+      pool:pathsOf(pool), active:pathsOf(activeItems||[]),
+      dupeBatches:runsToPaths(dupeBatches), ungrouped:pathsOf(ungroupedItems),
+      dupeIdx:dupeIdx, dupeCur:pathsOf(dupeCur), dupeRanked:pathsOf(dupeRanked), dupeQ:dupeQ, dupeLow:dupeLow, dupeHigh:dupeHigh,
+      dupeWinners:pathsOf(dupeWinners), dupeLosers:pathsOf(dupeLosers), dupePulled:pathsOf(dupePulled),
+      dupeRecords:(dupeBatchRecords||[]).map(function(r){ return { index:r.index, winner:r.winner?r.winner.path:null, losers:pathsOf(r.losers), size:r.size, time:r.time }; }),
+      koLosers:pathsOf(koLosers), koRound:pathsOf(koRoundArr), koNext:pathsOf(koNextArr), koPairIdx:koPairIdx, koRoundNum:koRoundNum,
+      koBeat:Object.keys(koBeat).reduce(function(o,k){ var it=items[+k]; if(it) o[it.path]=pathsOf(koBeat[k]); return o; },{}),
+      wcQueue:pathsOf(wcQueue), wcIdx:wcIdx, wcTotal:wcTotal,
+      insLow:insLow, insHigh:insHigh, insTarget:pathsOf(insTarget), insDisplaced:insDisplaced?insDisplaced.path:null,
+      wcCurrent:wcCurrent?wcCurrent.path:null,
+      mergeRuns:runsToPaths(mergeRuns), mergeNext:runsToPaths(mergeNext), mergeIdx:mergeIdx, mergeL:mergeL, mergeR:mergeR, mergeOut:pathsOf(mergeOut),
+      mergePass:mergePass, mergeRunSize:mergeRunSize, totalEstimated:totalEstimated, finished:finished,
+      topKStage:topKStage, duelMode:duelMode, catPicks:catPicks, catInfo:catInfo, people:people,
+      selectSet:Object.keys(selectSet).map(function(id){ var it=items[+id]; return it?it.path:null; }).filter(Boolean) };
+  }
+  function setSavedIndicator(txt, bad){
+    var el = $("statSaved"); if(!el) return;
+    el.textContent = txt;
+    el.style.color = bad ? "#e5484d" : "";
+    el.style.fontWeight = bad ? "700" : "";
+  }
+  function doSave(){
+    saveDirty = false;
+    if(!sessionKey || !items.length || stage==="idle") return;
+    var data;
+    try{ data = buildSaveData(); }catch(e){ setSavedIndicator("⚠ Save failed — keep this tab open", true); return; }
+    var rec = { key:sessionKey, data:data, dirHandle:sourceDirHandle||null };
+    idbTx("readwrite", function(store){ return store.put(rec); }).then(function(){
+      setSavedIndicator("Saved " + new Date(data.savedAt).toLocaleTimeString());
+    }).catch(function(){
+      try{
+        localStorage.setItem(sessionKey, JSON.stringify(data));
+        setSavedIndicator("Saved " + new Date(data.savedAt).toLocaleTimeString());
+      }catch(e){
+        setSavedIndicator("⚠ Save failed (storage full?) — keep this tab open", true);
+      }
+    });
+  }
   function saveProgress(){
     if(!sessionKey || !items.length || stage==="idle") return;
-    try{
-      var data = { v:2, savedAt:Date.now(), stage:stage, picks:picks, selectsTarget:selectsTarget, dupeWindowSec:dupeWindowSec,
-        ranked:pathsOf(ranked), rejected:pathsOf(rejected), locked:pathsOf(lockedSelects), filtered:pathsOf(filteredOut), culled:pathsOf(cullRejected), koLosers:pathsOf(koLosers), topKStage:topKStage, duelMode:duelMode, koBeat:Object.keys(koBeat).reduce(function(o,k){ var it=items[+k]; if(it) o[it.path]=pathsOf(koBeat[k]); return o; },{}), wcQueue:pathsOf(wcQueue), wcIdx:wcIdx,
-        pool:pathsOf(pool), dupeWinners:pathsOf(dupeWinners), dupeLosers:pathsOf(dupeLosers), dupePulled:pathsOf(dupePulled),
-        mergeRuns:runsToPaths(mergeRuns), mergeNext:runsToPaths(mergeNext), mergeIdx:mergeIdx, mergeL:mergeL, mergeR:mergeR, mergeOut:pathsOf(mergeOut),
-        mergePass:mergePass, mergeRunSize:mergeRunSize, totalEstimated:totalEstimated, finished:finished,
-        selectSet:Object.keys(selectSet).map(function(id){ var it=items[+id]; return it?it.path:null; }).filter(Boolean) };
-      localStorage.setItem(sessionKey, JSON.stringify(data));
-    }catch(e){}
+    if(pendingResume && !awaitingResume) return; // don't clobber an unclaimed save
+    saveDirty = true;
+    if(saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(doSave, 300);
   }
-  function clearSave(){ if(sessionKey){ try{ localStorage.removeItem(sessionKey); }catch(e){} } var rb=$("resumeBar"); if(rb) rb.classList.remove("show"); pendingResume=null; }
+  function flushSave(){ if(saveDirty){ if(saveTimer) clearTimeout(saveTimer); doSave(); } }
+  document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="hidden") flushSave(); });
+  window.addEventListener("pagehide", flushSave);
+  function deleteSave(key){
+    try{ localStorage.removeItem(key); }catch(e){}
+    return idbTx("readwrite", function(store){ return store.delete(key); }).catch(function(){});
+  }
+  function clearSave(){
+    if(sessionKey) deleteSave(sessionKey);
+    var rb=$("resumeBar"); if(rb) rb.classList.remove("show");
+    pendingResume=null; awaitingResume=null;
+    renderResumeList();
+  }
+  function listSaves(){
+    var legacy = [];
+    try{
+      for(var i=0;i<localStorage.length;i++){
+        var k = localStorage.key(i);
+        if(k && k.indexOf("photoselects:v2:")===0){
+          try{ var d = JSON.parse(localStorage.getItem(k)); if(d) legacy.push({ key:k, data:d, dirHandle:null, legacy:true }); }catch(e){}
+        }
+      }
+    }catch(e){}
+    return idbTx("readonly", function(store){ return store.getAll(); }).then(function(all){
+      var seen = {}, out = [];
+      (all||[]).forEach(function(r){ if(r && r.data){ seen[r.key]=1; out.push(r); } });
+      legacy.forEach(function(r){ if(!seen[r.key]) out.push(r); });
+      out.sort(function(a,b){ return (b.data.savedAt||0)-(a.data.savedAt||0); });
+      return out;
+    }).catch(function(){ return legacy; });
+  }
+  function stageLabel(d){
+    var m = { filter:"quality filter", dupe:"duplicate batches", cull:"single-photo cull", category:"categories", main:"duels", contact:"contact sheet", done:"ready to sort" };
+    var s = m[d.stage] || d.stage || "in progress";
+    if(d.stage==="cull" && d.cullList) s += " — photo " + Math.min((d.cullIdx||0)+1, d.cullList.length) + " of " + d.cullList.length;
+    if(d.stage==="dupe" && d.dupeBatches) s += " — batch " + Math.min((d.dupeIdx||0)+1, d.dupeBatches.length) + " of " + d.dupeBatches.length;
+    return s;
+  }
+  function renderResumeList(){
+    var bar = $("resumeListBar"), list = $("resumeList");
+    if(!bar || !list) return;
+    listSaves().then(function(saves){
+      saves = saves.filter(function(r){ return r.data && (r.data.stage!=="idle"); });
+      if(!saves.length){ bar.classList.add("show"); list.innerHTML='<p style="margin:0">No saved sessions in this browser yet.</p>'; return; }
+      bar.classList.add("show");
+      list.innerHTML = saves.map(function(r, i){
+        var d = r.data;
+        var when = d.savedAt ? new Date(d.savedAt).toLocaleString() : "earlier";
+        var name = d.folderName ? "“" + esc(d.folderName) + "”" : "Saved folder";
+        var count = d.photoCount ? d.photoCount + " photos" + (d.fileCount>d.photoCount ? " ("+d.fileCount+" files)" : "") : ((d.pool||d.cullList||[]).length + " photos in play");
+        var pct = (d.pct!==undefined && d.pct!==null) ? " · ~" + d.pct + "% done" : "";
+        return '<div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:8px 0">' +
+          '<button class="btn primary small" type="button" data-resume="' + i + '">Resume folder — ' + name + '</button>' +
+          '<span style="font-size:13.5px">' + count + ' · ' + esc(stageLabel(d)) + pct + ' · target ' + (d.selectsTarget||20) + ' Selects · saved ' + esc(when) + (r.legacy ? ' · recovered save' : '') + '</span>' +
+          '<button class="btn small ghost" type="button" data-discard="' + i + '">Discard</button></div>';
+      }).join("");
+      list.querySelectorAll("[data-resume]").forEach(function(btn){
+        btn.addEventListener("click", function(){ startResume(saves[+btn.getAttribute("data-resume")]); });
+      });
+      list.querySelectorAll("[data-discard]").forEach(function(btn){
+        btn.addEventListener("click", function(){
+          var r = saves[+btn.getAttribute("data-discard")];
+          if(window.confirm("Discard this saved session? The decisions in it will be lost.")) deleteSave(r.key).then(renderResumeList);
+        });
+      });
+    });
+  }
+  async function startResume(rec){
+    if(!rec || !rec.data) return;
+    awaitingResume = rec;
+    clearError();
+    if(rec.dirHandle && window.showDirectoryPicker){
+      try{
+        var opts = { mode:"readwrite" };
+        var perm = rec.dirHandle.queryPermission ? await rec.dirHandle.queryPermission(opts) : "granted";
+        if(perm !== "granted" && rec.dirHandle.requestPermission) perm = await rec.dirHandle.requestPermission(opts);
+        if(perm === "granted"){
+          sourceDirHandle = rec.dirHandle; sourceDirName = rec.dirHandle.name || rec.data.folderName || "";
+          var out = [];
+          await walkDir(rec.dirHandle, "", out);
+          setItems(out);
+          return;
+        }
+      }catch(e){ /* fall through to manual pick */ }
+    }
+    setLoadStatus("Re-select the folder for this saved session — <b>" + esc(rec.data.folderName || "the same folder as before") + "</b> — and your decisions will be restored.");
+    pickFolder();
+  }
   function loadSaveForCurrent(){
     pendingResume = null;
+    if(awaitingResume){ pendingResume = awaitingResume.data; return; }
     if(!sessionKey) return;
-    try{ var raw = localStorage.getItem(sessionKey); if(raw){ pendingResume = JSON.parse(raw); } }catch(e){}
-    var rb = $("resumeBar");
-    if(pendingResume && (pendingResume.picks>0 || pendingResume.locked.length || pendingResume.rejected.length || pendingResume.finished)){
-      $("resumeText").textContent = "Saved " + (pendingResume.savedAt ? new Date(pendingResume.savedAt).toLocaleString() : "earlier") + " — " + (pendingResume.picks||0) + " picks made, " + ((pendingResume.locked||[]).length) + " locked-in Selects, " + ((pendingResume.rejected||[]).length) + " rejects.";
-      if(rb) rb.classList.add("show");
-    } else if(rb){ rb.classList.remove("show"); }
+    // Exact-folder save found after a normal folder pick: offer it.
+    listSaves().then(function(saves){
+      var hit = saves.filter(function(r){ return r.key===sessionKey; })[0];
+      if(!hit) return;
+      pendingResume = hit.data;
+      var rb = $("resumeBar");
+      if(rb){
+        $("resumeText").textContent = "Saved " + (hit.data.savedAt ? new Date(hit.data.savedAt).toLocaleString() : "earlier") +
+          " — " + stageLabel(hit.data) + ", " + (hit.data.picks||0) + " picks, " +
+          ((hit.data.culled||[]).length) + " cull rejects, " + ((hit.data.locked||[]).length) + " locked Selects.";
+        rb.classList.add("show");
+      }
+    });
   }
   function applyResume(){
     var d = pendingResume; if(!d) return;
     var rb=$("resumeBar"); if(rb) rb.classList.remove("show");
+    // Missing / extra report against the saved file list.
+    resumeReport = "";
+    if(d.files && d.files.length){
+      var cur = {};
+      items.forEach(function(it){ cur[it.path]=1; (it.paired||[]).forEach(function(pf){ cur[pf.path]=1; }); });
+      var missing = d.files.filter(function(f){ return !cur[f.path]; }).length;
+      var savedPaths = {}; d.files.forEach(function(f){ savedPaths[f.path]=1; });
+      var extra = Object.keys(cur).filter(function(p){ return !savedPaths[p]; }).length;
+      if(missing || extra) resumeReport = missing + " saved file(s) missing from this folder, " + extra + " new file(s) not in the save — resumed with what matches.";
+    }
     selectsTarget = d.selectsTarget||selectsTarget;
-    pool = itemsByPaths(d.pool); if(!pool.length) pool = items.slice();
+    var ti = $("inputTarget"); if(ti) ti.value = selectsTarget;
+    dupeWindowSec = d.dupeWindowSec||dupeWindowSec;
+    pool = itemsByPaths(d.pool);
+    activeItems = itemsByPaths(d.active); if(!activeItems.length) activeItems = null;
+    dupeBatches = runsFromPaths(d.dupeBatches); ungroupedItems = itemsByPaths(d.ungrouped);
+    dupeIdx = d.dupeIdx||0; dupeCur = itemsByPaths(d.dupeCur); dupeRanked = itemsByPaths(d.dupeRanked);
+    dupeQ = d.dupeQ||0; dupeLow = d.dupeLow||0; dupeHigh = d.dupeHigh||0;
     dupeWinners = itemsByPaths(d.dupeWinners); dupeLosers = itemsByPaths(d.dupeLosers); dupePulled = itemsByPaths(d.dupePulled);
-    filteredOut = itemsByPaths(d.filtered); lockedSelects = itemsByPaths(d.locked); rejected = itemsByPaths(d.rejected); cullRejected = itemsByPaths(d.culled||[]); if(cullRejected.length) activeItems = items.filter(function(it){ return cullRejected.indexOf(it)<0; });
-    koLosers = itemsByPaths(d.koLosers||[]); koBeat = {}; if(d.koBeat){ Object.keys(d.koBeat).forEach(function(p){ var w=items.filter(function(x){return x.path===p;})[0]; if(w) koBeat[w.id]=itemsByPaths(d.koBeat[p]); }); }
-    wcQueue = itemsByPaths(d.wcQueue||[]); wcIdx = d.wcIdx||0; wcTotal = wcQueue.length;
-    ranked = itemsByPaths(d.ranked); picks = d.picks||0; totalEstimated = d.totalEstimated||estimateTotal(pool.length||items.length);
-    mergeRuns = runsFromPaths(d.mergeRuns); mergeNext = runsFromPaths(d.mergeNext); mergeIdx=d.mergeIdx||0; mergeL=d.mergeL||0; mergeR=d.mergeR||0; mergeOut=itemsByPaths(d.mergeOut); mergePass=d.mergePass||1; mergeRunSize=d.mergeRunSize||1;
-    selectSet={}; (d.selectSet||[]).forEach(function(p){ var it=items.filter(function(x){return x.path===p;})[0]; if(it) selectSet[it.id]=true; });
+    dupeBatchRecords = (d.dupeRecords||[]).map(function(r){
+      var w = itemsByPaths([r.winner])[0];
+      return { index:r.index, winner:w, losers:itemsByPaths(r.losers), size:r.size, time:r.time };
+    }).filter(function(r){ return r.winner; });
+    dupeLosers.forEach(function(it){ var rec = dupeBatchRecords.filter(function(r){ return r.losers.indexOf(it)>=0; })[0];
+      if(rec){ it.dupeBatchIndex = rec.index; it.dupeWinnerName = rec.winner.name; } });
+    filteredOut = itemsByPaths(d.filtered);
+    if(typeof filterPoolAll!=="undefined") filterPoolAll = itemsByPaths(d.filterPool);
+    lockedSelects = itemsByPaths(d.locked); rejected = itemsByPaths(d.rejected);
+    cullList = itemsByPaths(d.cullList); cullIdx = d.cullIdx||0; cullRejected = itemsByPaths(d.culled||[]);
+    koLosers = itemsByPaths(d.koLosers||[]); koRoundArr = itemsByPaths(d.koRound); koNextArr = itemsByPaths(d.koNext);
+    koPairIdx = d.koPairIdx||0; koRoundNum = d.koRoundNum||1;
+    koBeat = {}; if(d.koBeat){ Object.keys(d.koBeat).forEach(function(p){ var w=itemsByPaths([p])[0]; if(w) koBeat[w.id]=itemsByPaths(d.koBeat[p]); }); }
+    wcQueue = itemsByPaths(d.wcQueue||[]); wcIdx = d.wcIdx||0; wcTotal = d.wcTotal||wcQueue.length;
+    insLow = d.insLow||0; insHigh = d.insHigh||0; insTarget = itemsByPaths(d.insTarget);
+    insDisplaced = itemsByPaths([d.insDisplaced])[0]||null; wcCurrent = itemsByPaths([d.wcCurrent])[0]||null;
+    ranked = itemsByPaths(d.ranked); picks = d.picks||0;
+    totalEstimated = d.totalEstimated||estimateTotal(pool.length||items.length);
+    mergeRuns = runsFromPaths(d.mergeRuns); mergeNext = runsFromPaths(d.mergeNext);
+    mergeIdx=d.mergeIdx||0; mergeL=d.mergeL||0; mergeR=d.mergeR||0; mergeOut=itemsByPaths(d.mergeOut);
+    mergePass=d.mergePass||1; mergeRunSize=d.mergeRunSize||1;
+    topKStage = d.topKStage||"sort"; duelMode = d.duelMode||"merge";
+    selectSet={}; (d.selectSet||[]).forEach(function(p){ var it=itemsByPaths([p])[0]; if(it) selectSet[it.id]=true; });
     finished = !!d.finished;
-    if(finished || d.stage==="contact" || d.stage==="done"){ stage="main"; if(!ranked.length && mergeRuns.length===1) ranked=mergeRuns[0].slice(); finish(); return; }
-    if(d.topKStage==="wildcard" && ranked.length){ stage="main"; topKStage="wildcard"; show("duel"); presentWildcard(); updateStats(); return; }
-    if(d.topKStage==="ko"){ stage="main"; startMainRanking(); return; }
-    if(!mergeRuns.length){ startMainRanking(); return; }
-    stage="main"; show("duel"); presentMerge(); updateStats();
+    try{
+      ai.catPicks = {}; (d.catPicks||[]).forEach(function(p){ var it=itemsByPaths([p])[0]; if(it) ai.catPicks[it.id]=true; });
+      ai.catWinners = Object.keys(ai.catPicks).map(function(id){ return items[+id]; }).filter(Boolean);
+      if(d.catInfo) Object.keys(d.catInfo).forEach(function(p){ var it=itemsByPaths([p])[0];
+        if(it){ it.category = d.catInfo[p].c; it.catScores = {}; it.catScores[it.category] = d.catInfo[p].s; } });
+      if(d.people && d.people.length){
+        ai.faces = true; ai.peopleDone = true;
+        ai.people = d.people.map(function(p, i){
+          var ids = {}; itemsByPaths(p.paths).forEach(function(it){ ids[it.id]=true; });
+          return { id:i, name:p.name, vec:null, itemIds:ids };
+        });
+        items.forEach(function(it){ it.peopleIds = ai.people.filter(function(p){ return p.itemIds[it.id]; }).map(function(p){ return p.id; }); });
+      }
+    }catch(e){}
+    awaitingResume = null; pendingResume = null;
+    if(resumeReport) showError(resumeReport);
+    if(!(finished || d.stage==="contact" || d.stage==="done")) startAnalysisQueue();
+    if(finished || d.stage==="contact" || d.stage==="done"){
+      stage="main"; if(!ranked.length && mergeRuns.length===1) ranked=mergeRuns[0].slice();
+      var keepSet = selectSet; finish(); selectSet = keepSet; renderContact(); updateStats(); saveProgress(); return;
+    }
+    if(d.stage==="filter"){
+      stage="filter"; if(!filterPoolAll.length) filterPoolAll = items.slice();
+      renderFilter(); show("filter"); updateStats(); return;
+    }
+    if(d.stage==="dupe" && dupeBatches.length && dupeIdx < dupeBatches.length){
+      stage="dupe"; dupeHistory=[];
+      if(!dupeCur.length){ beginBatch(); }
+      else if(dupeQ >= dupeCur.length){ endBatch(); }
+      else { dupeCurrent=null; dupePivot=null; presentDupe(); }
+      show("dupe"); updateStats(); return;
+    }
+    if(d.stage==="cull" && cullList.length){
+      stage="cull"; cullHistory=[];
+      if(cullIdx >= cullList.length){ finishCullStage(); return; }
+      show("cull"); renderCull(); updateStats(); return;
+    }
+    if(d.stage==="category"){
+      stage="category"; ai.siglip = true; ai.siglipDone = true;
+      show("category"); renderCategoryStage(); updateStats(); return;
+    }
+    // Main ranking: restore exact duel state when we have it.
+    stage="main"; resumingFlag = true;
+    if(topKStage==="ko" && koRoundArr.length){ duelMode="ko"; show("duel"); presentKO(); updateStats(); return; }
+    if(topKStage==="wildcard" && ranked.length){
+      show("duel");
+      if(duelMode==="insert" && wcCurrent){ presentInsert(); }
+      else { duelMode="wildcard"; presentWildcard(); }
+      updateStats(); return;
+    }
+    if(mergeRuns.length){ duelMode="merge"; show("duel"); presentMerge(); updateStats(); return; }
+    if(!pool.length) pool = items.slice();
+    startMainRanking();
   }
 
   /* ---------- State ---------- */
@@ -1306,6 +1652,7 @@
       sk.classList.add("hidden");
     }
     renderFallback();
+    observeThumbs(document);
   }
   function renderFallback(){
     var bar = $("fallbackBar");
@@ -1327,9 +1674,17 @@
     else { note.textContent = ""; note.classList.add("hidden"); }
     if(!fallbackBusy) $("fallbackStatus").textContent = "";
   }
-  function setLoadStatus(html){
+  function setLoadStatus(html, done, total){
     var el = $("loadStatus");
-    if(html){ el.innerHTML = html; el.classList.remove("hidden"); }
+    if(html){
+      var bar = "";
+      if(total > 0){
+        var pct = Math.min(100, Math.round(100 * (done||0) / total));
+        bar = '<div class="loadbar"><i style="width:' + pct + '%"></i></div><span class="loadpct">' + pct + '%</span> — working, hang tight…';
+      }
+      el.innerHTML = '<span class="spinner" aria-hidden="true"></span>' + html + bar;
+      el.classList.remove("hidden");
+    }
     else { el.innerHTML = ""; el.classList.add("hidden"); }
     $("btnFolder").disabled = !!html;
     $("btnFiles").disabled = !!html;
@@ -1363,7 +1718,7 @@
         if(token!==loadToken) return; // a newer load superseded this one
         var entry = list[i];
         if(entry.raw){
-          setLoadStatus("Extracting the preview from RAW file <b>" + (rawDone+1) + " of " + rawTotal + "</b> — " + esc(entry.file.name) + "<br>RAW files are large, so this can take a moment.");
+          setLoadStatus("Extracting the preview from RAW file <b>" + (rawDone+1) + " of " + rawTotal + "</b> — " + esc(entry.file.name) + "<br>RAW files are large, so this can take a moment.", rawDone, rawTotal);
           var url = null;
           try{ url = await extractRawUrl(entry.file); }catch(e){ url = null; }
           rawDone++;
@@ -1399,7 +1754,7 @@
       return { id:i, name:entry.file.name, path:entry.path, url:entry.url, file:entry.file, paired:entry.paired||[], fileHandle:entry.fileHandle||null, parentHandle:entry.parentHandle||null };
     });
     sessionKey = computeSessionKey(built);
-    lockedSelects = []; filteredOut = []; preloadCache = {};
+    lockedSelects = []; filteredOut = []; preloadCache = {}; preloadOrder = [];
     loadSaveForCurrent();
     if(built.length===1){
       // One usable picture plus un-previewable RAW files: hold here and let
@@ -1772,14 +2127,32 @@
     contactShow = { Selects:CONTACT_PAGE, Others:CONTACT_PAGE, Rejects:CONTACT_PAGE };
     selectSet = {}; contactConfirmed = false;
     show("empty");
+    if(awaitingResume && awaitingResume.data){
+      pendingResume = awaitingResume.data;
+      items.forEach(function(it){ if(it.time===undefined) it.time = it.file.lastModified||0; });
+      setLoadStatus(null);
+      applyResume();
+      return;
+    }
     try{
       for(var i=0;i<items.length;i++){
         if(token !== loadToken) return;
         var it = items[i];
         if(it.time === undefined){
-          setLoadStatus("Reading capture times and camera settings — <b>" + (i+1) + " of " + items.length + "</b>");
+          setLoadStatus("Reading capture times, camera settings and duplicate fingerprints — <b>" + (i+1) + " of " + items.length + "</b>", i, items.length);
           var ex = null;
-          try{ ex = parseExif(new Uint8Array(await it.file.arrayBuffer()), isRawFile(it.file)); }catch(e){ ex = null; }
+          try{
+            if(isRawFile(it.file)){
+              ex = parseExif(new Uint8Array(await it.file.arrayBuffer()), true);
+            } else {
+              // EXIF sits at the front of a JPEG/PNG/WebP: read the first
+              // 1 MB only, fall back to the whole file if that found
+              // nothing (same result, much less disk reading on big JPGs).
+              ex = parseExif(new Uint8Array(await it.file.slice(0, 1048576).arrayBuffer()), false);
+              if((!ex || (!ex.time && !ex.text)) && it.file.size > 1048576)
+                ex = parseExif(new Uint8Array(await it.file.arrayBuffer()), false);
+            }
+          }catch(e){ ex = null; }
           it.hasExif = !!(ex && ex.time);
           it.time = (ex && ex.time) || it.file.lastModified || 0;
           it.exifText = ex ? ex.text : "";
@@ -1793,7 +2166,7 @@
     startAnalysisQueue();
     aiReset();
     if(ai.dino){
-      setLoadStatus("Duplicate AI (DINOv2) reading <b>" + items.length + " photos</b> — first time downloads the model (~24 MB), then it is cached…");
+      setLoadStatus("Duplicate AI (DINOv2) reading <b>" + items.length + " photos</b> — first time downloads the model (~24 MB), then it is cached…", 0, items.length);
       await aiRun("dino", items.slice(), 448);
       if(token !== loadToken) return;
       setLoadStatus(null);
@@ -1828,7 +2201,7 @@
   }
   function cullUndo(){
     var s = cullHistory.pop(); if(!s) return;
-    cullIdx = s.idx; cullRejected = s.rejected; renderCull(); updateStats();
+    cullIdx = s.idx; cullRejected = s.rejected; saveProgress(); renderCull(); updateStats();
   }
   function finishCullStage(){
     cullCurrent = null;
@@ -1844,9 +2217,10 @@
     return new Promise(function(resolve){
       var tries = 0;
       (function check(){
-        var pending = list.some(function(it){ return !it.q || it.q.state==="pending"; });
-        if(!pending || tries++>40){ resolve(); return; }
-        setTimeout(check, 250);
+        var done = list.filter(function(it){ return it.q && it.q.state!=="pending"; }).length;
+        if(done >= list.length || tries++>50){ setLoadStatus(null); resolve(); return; }
+        setLoadStatus("Checking quality — closed eyes, focus and exposure — <b>" + done + " of " + list.length + "</b><br>Next up: the quality-filter review pile, then duplicates and culling.", done, list.length);
+        setTimeout(check, 200);
       })();
     });
   }
@@ -1868,7 +2242,7 @@
     $("filterSub").innerHTML = "<b>" + filteredOut.length + "</b> of " + filterPoolAll.length + " photos flagged with a serious quality issue";
     $("filterBar").innerHTML = filteredOut.length ? ("Filtered: <b>"+filteredOut.length+"</b> photos — "+parts) : "Pile empty — all pulled back. Continue with everything.";
     $("filterGrid").innerHTML = filteredOut.map(function(it){
-      return '<div class="filter-card"><img src="'+it.url+'" alt=""><div class="fmeta"><span class="fname">'+esc(it.name)+'</span>'+pairBadge(it)+flagsHTML(it)+'<button class="btn small" type="button" data-pullback="'+it.id+'">Pull back into ranking</button></div></div>';
+      return '<div class="filter-card">'+thumbImg(it)+'<div class="fmeta"><span class="fname">'+esc(it.name)+'</span>'+pairBadge(it)+flagsHTML(it)+'<button class="btn small" type="button" data-pullback="'+it.id+'">Pull back into ranking</button></div></div>';
     }).join("") || '<p style="color:var(--muted)">Pile is empty.</p>';
   }
   function filterContinue(){
@@ -1938,13 +2312,13 @@
   function renderDupeStrip(){
     var html = "";
     dupeRanked.forEach(function(it, i){
-      html += '<div class="thumb"><img src="'+it.url+'" alt="'+esc(it.name)+'"><span>#'+(i+1)+'</span></div>';
+      html += '<div class="thumb">'+thumbImg(it)+'<span>#'+(i+1)+'</span></div>';
     });
     if(dupeCurrent){
       html += '<div class="thumb next"><div class="qmark">?</div><span>new</span></div>';
     }
     for(var i=dupeQ+1;i<dupeCur.length;i++){
-      html += '<div class="thumb"><img src="'+dupeCur[i].url+'" alt="'+esc(dupeCur[i].name)+'" style="opacity:.45"><span>…</span></div>';
+      html += '<div class="thumb">'+thumbImg(dupeCur[i],' style="opacity:.45"')+'<span>…</span></div>';
     }
     $("dupeStrip").innerHTML = html;
   }
@@ -1953,14 +2327,14 @@
     dupeHistory.push(dupeSnapshot());
     picks++;
     if(winnerItem===dupeCurrent){ dupeHigh = dupeMid; } else { dupeLow = dupeMid + 1; }
-    advanceDupe();
+    advanceDupe(); saveProgress();
   }
   function dupeTie(){
     if(stage!=="dupe" || !dupeCurrent) return;
     dupeHistory.push(dupeSnapshot());
     picks++;
     dupeLow = dupeMid + 1; dupeHigh = dupeLow;
-    advanceDupe();
+    advanceDupe(); saveProgress();
   }
   function advanceDupe(){
     if(dupeLow >= dupeHigh) commitDupeInsertion();
@@ -2025,7 +2399,7 @@
       dupeLow = 0; dupeHigh = dupeRanked.length;
       presentDupe();
     }
-    updateStats();
+    saveProgress(); updateStats();
   }
   function dupeUndo(){
     var s = dupeHistory.pop();
@@ -2036,7 +2410,7 @@
     dupeCurrent = null; dupePivot = null;
     show("dupe");
     presentDupe();
-    updateStats();
+    saveProgress(); updateStats();
   }
 
   /* ---------- Ranking: merge sort with fresh pairs (bottom-up) ----------
@@ -2177,7 +2551,7 @@
   function koUndo(){
     var s = koHistory.pop(); if(!s) return;
     koRoundArr=s.round; koNextArr=s.next; koPairIdx=s.pair; koRoundNum=s.roundNum; koLosers=s.losers; koBeat=s.beat; picks=s.picks; rejected=s.rejected; lockedSelects=s.locked;
-    topKStage="ko"; duelMode="ko"; show("duel"); presentKO(); updateStats();
+    topKStage="ko"; duelMode="ko"; show("duel"); presentKO(); saveProgress(); updateStats();
   }
   function renderTopKDuel(tagL, tagR, subHtml){
     var onLeft = Math.random() < 0.5;
@@ -2191,8 +2565,8 @@
     renderQBoxes();
     // Strip: photos still in (next winners first), then knockout losers
     var html = "";
-    koNextArr.concat(koRoundArr.slice(koPairIdx*2)).forEach(function(it,i){ var isHead=(it===current||it===pivot); html += '<div class="thumb'+(isHead?" next":"")+'"><img src="'+it.url+'" alt="'+esc(it.name)+'"><span>'+(isHead?"duel":"in")+'</span></div>'; });
-    koLosers.forEach(function(it){ html += '<div class="thumb"><img src="'+it.url+'" alt="'+esc(it.name)+'" style="opacity:.55"><span>Others</span></div>'; });
+    koNextArr.concat(koRoundArr.slice(koPairIdx*2)).forEach(function(it,i){ var isHead=(it===current||it===pivot); html += '<div class="thumb'+(isHead?" next":"")+'">'+thumbImg(it)+'<span>'+(isHead?"duel":"in")+'</span></div>'; });
+    koLosers.forEach(function(it){ html += '<div class="thumb">'+thumbImg(it,' style="opacity:.55"')+'<span>Others</span></div>'; });
     $("strip").innerHTML = html;
     if(koRoundArr[koPairIdx*2+2]) preloadItem(koRoundArr[koPairIdx*2+2]);
     if(koRoundArr[koPairIdx*2+3]) preloadItem(koRoundArr[koPairIdx*2+3]);
@@ -2292,7 +2666,7 @@
     ranked=s.ranked; wcQueue=s.queue; wcIdx=s.idx; picks=s.picks; rejected=s.rejected; lockedSelects=s.locked; duelMode=s.mode; insLow=s.low; insHigh=s.high; insTarget=s.target; insDisplaced=s.displaced;
     topKStage="wildcard"; show("duel");
     if(duelMode==="insert") presentInsert(); else presentWildcard();
-    updateStats();
+    saveProgress(); updateStats();
   }
 
   // Move to the next duel, completing merges / passes that need no pick
@@ -2421,7 +2795,7 @@
     // other head is still there for the very next duel and will rank
     // immediately below unless it beats the next photo.
     mergeOut.push(current); mergeL++;
-    presentMerge();
+    saveProgress(); presentMerge();
     updateStats();
   }
   /* Reject: the ONLY way a photo leaves the ranking early. It goes to
@@ -2450,17 +2824,17 @@
     contactConfirmed = false;
     show("duel");
     presentMerge();
-    updateStats();
+    saveProgress(); updateStats();
   }
   function renderStrip(){
     var prov = finished ? ranked : provisionalRanked();
     var html = "";
     prov.forEach(function(it, i){
       var isHead = (it === current || it === pivot);
-      html += '<div class="thumb' + (isHead ? " next" : "") + '"><img src="' + it.url + '" alt="' + esc(it.name) + '"><span>#' + (i + 1) + '</span></div>';
+      html += '<div class="thumb' + (isHead ? " next" : "") + '">' + thumbImg(it) + '<span>#' + (i + 1) + '</span></div>';
     });
     rejected.forEach(function(it){
-      html += '<div class="thumb rej"><img src="' + it.url + '" alt="' + esc(it.name) + '"><span>✕ out</span></div>';
+      html += '<div class="thumb rej">' + thumbImg(it) + '<span>✕ out</span></div>';
     });
     $("strip").innerHTML = html;
   }
@@ -2535,7 +2909,7 @@
   function contactCardRanked(e){
     var it = e.item, sel = !!selectSet[it.id];
     return '<div class="ccard' + (sel ? " sel" : "") + '" data-cid="' + it.id + '">' +
-      '<img src="' + it.url + '" alt="">' +
+      thumbImg(it) +
       '<div class="cmeta"><span class="crank">#' + e.rank + '</span>' +
       '<span class="cname">' + esc(it.name) + '</span>' + pairBadge(it) + flagsHTML(it) +
       '<label><input type="checkbox" data-cid="' + it.id + '"' + (sel ? " checked" : "") + '> Select</label>' +
@@ -2545,7 +2919,7 @@
     var it = e.item;
     var badge = e.locked ? '<span class="cbadge" style="color:var(--select)">★ Locked in as Select</span>' : e.ko ? '<span class="cbadge" style="color:var(--others)">Knockout — lost its pair</span><span class="rdesc">Eliminated in Top-K Stage 1; in Others (wildcard rescue only applies to photos that lost to a top-10 winner)</span>' : e.filtered ? '<span class="cbadge" style="color:var(--others)">Filtered — quality</span><span class="rdesc">Held out of the main ranking by the quality filter; in Others</span>' : e.dupe ? '<span class="cbadge" style="color:var(--others)">Duplicate — same angle</span><span class="rdesc">Kept winner: ' + esc(it.dupeWinnerName || "a better shot of this angle") + '</span>' : '<span class="cbadge" style="color:var(--rejects)">Rejected</span>';
     var rankLabel = e.locked ? '★ locked' : e.filtered ? 'filtered' : e.dupe ? 'dup' : '✕ out';
-    return '<div class="ccard" data-cid="' + it.id + '"><img src="' + it.url + '" alt="">' +
+    return '<div class="ccard" data-cid="' + it.id + '">' + thumbImg(it) +
       '<div class="cmeta"><span class="crank">' + rankLabel + '</span>' +
       '<span class="cname">' + esc(it.name) + '</span>' + pairBadge(it) + flagsHTML(it) + badge +
       '<span class="cgroup">' + group + '</span></div></div>';
@@ -2605,6 +2979,7 @@
     renderPeopleStrip();
     applyPeopleFilter();
     updateContactBar();
+    observeThumbs($("viewContact"));
   }
   function updateContactBar(){
     var n = selectCount(), bar = $("contactBar");
@@ -2624,7 +2999,7 @@
   }
   function confirmSelects(){
     contactConfirmed = true;
-    stage = "done";
+    stage = "done"; saveProgress();
     var counts = {Selects:0, Others:0, Rejects:0};
     sortedEntries().forEach(function(e){ counts[e.group]++; });
     $("resultsSub").textContent = ranked.length + " pictures ranked in " + picks + " picks" +
@@ -2645,7 +3020,7 @@
         ? (e.dupe ? '<span style="font-size:11px;color:var(--muted)" title="Duplicate — a better shot of the same angle was kept">dup</span>' : '<span style="color:var(--rejects)">✕</span>')
         : e.rank;
       var extra = e.dupe ? '<span class="rdesc">Duplicate — a better shot of this angle is ranked above</span>' : '';
-      return '<li class="rrow'+(e.rank===1?" top1":"")+'"><span class="rank">'+rankCell+'</span><img src="'+it.url+'" alt=""><span class="rmeta"><span class="rname">'+esc(it.name)+'</span>'+pairBadge(it)+extra+flagsHTML(it)+'</span><span class="tierchip" style="background:'+GROUP_COLORS[e.group]+'" title="Group: '+e.group+'">'+e.group+'</span></li>';
+      return '<li class="rrow'+(e.rank===1?" top1":"")+'"><span class="rank">'+rankCell+'</span>'+thumbImg(it)+'<span class="rmeta"><span class="rname">'+esc(it.name)+'</span>'+pairBadge(it)+extra+flagsHTML(it)+'</span><span class="tierchip" style="background:'+GROUP_COLORS[e.group]+'" title="Group: '+e.group+'">'+e.group+'</span></li>';
     }).join("");
     // Group board
     var groups = {Selects:[],Others:[],Rejects:[]};
@@ -2655,11 +3030,12 @@
         ? groups[t].map(function(it){
             var q = it.q;
             var title = it.name + (it.exifText ? " — " + it.exifText : "") + (q && q.flags && q.flags.length ? " — " + q.flags.join("; ") : "");
-            return '<img src="'+it.url+'" alt="'+esc(it.name)+'" title="'+esc(title)+'">';
+            return thumbImg(it,' title="'+esc(title)+'"');
           }).join("")
         : '<span class="empty">—</span>';
       return '<div class="tierrow"><div class="tierlabel" style="background:'+GROUP_COLORS[t]+'">'+t+'</div><div class="tieritems">'+imgs+'</div></div>';
     }).join("");
+    observeThumbs($("viewResults"));
   }
   function rankingText(){
     var lines = [];
@@ -2948,6 +3324,7 @@
       }
       var msg = "Done — " + moved + " moved" + (copiedOnly ? ", " + copiedOnly + " copied (the original couldn't be removed, e.g. it was loaded as an individual file rather than from a folder, so a copy was left in its group folder and the original is untouched)" : "") + (failed ? ", " + failed + " failed (" + failedNames.slice(0,4).join(", ") + (failedNames.length>4 ? "…" : "") + ")" : "") + ". Files are in the Selects, Rejects and Others folders inside “" + (destRoot.name || "the picked folder") + "”.";
       sortBusy = false; renderSortPanel(); setSortStatus(msg);
+      if(moved + copiedOnly > 0 && !failed){ clearSave(); }
       if(moved + copiedOnly > 0){ showSuccess({ kind:"folders", moved:moved + copiedOnly, copied:copiedOnly, failed:failed, total:totalFiles, destName:(destRoot.name || "the picked folder") }); }
     }catch(e){
       sortBusy = false; renderSortPanel();
@@ -3025,6 +3402,7 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
       sortBusy = false; renderSortPanel();
+      clearSave();
       setSortStatus("ZIP downloaded — inside it are Selects, Rejects and Others folders with the files sorted into them, under their original filenames.");
       showSuccess({ kind:"zip", moved:totalFileCount(sortedEntries().map(function(e){return e.item;})), copied:0, failed:0, total:totalFileCount(sortedEntries().map(function(e){return e.item;})), destName:"sorted-by-group.zip" });
     }catch(e){
@@ -3047,6 +3425,7 @@
      warnings only; they never change the ranking. */
   var analysisQueue = [], analysisRunning = false;
   function startAnalysisQueue(){
+    if(finished || stage==="contact" || stage==="done") return;
     items.forEach(function(it){ if(!it.q && analysisQueue.indexOf(it)<0) analysisQueue.push(it); });
     if(analysisRunning) return;
     analysisRunning = true;
@@ -3078,6 +3457,14 @@
     }
   }
   function loadItemImage(item){
+    // Decode downscaled where the browser supports it: quality checks
+    // only need ~768px, full-res bitmaps on a big folder are what
+    // balloon tab memory.
+    if(window.createImageBitmap && item.file){
+      return createImageBitmap(item.file, { resizeWidth:768, resizeQuality:"medium" }).catch(function(){
+        return createImageBitmap(item.file);
+      });
+    }
     return new Promise(function(res, rej){
       var im = new Image();
       im.onload = function(){ res(im); };
@@ -3141,7 +3528,8 @@
     var img;
     try{ img = await loadItemImage(item); }catch(e){ q.state = "done"; refreshQBoxes(); return; }
     var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
-    if(!W || !H){ q.state = "done"; refreshQBoxes(); return; }
+    function releaseImg(){ try{ if(img.close) img.close(); else if(img.src) img.src=""; }catch(e){} }
+    if(!W || !H){ q.state = "done"; releaseImg(); refreshQBoxes(); return; }
     // Canvas pass: focus (Laplacian variance) + exposure (histogram) + colour
     var scale = Math.min(1, 256 / Math.max(W, H));
     var cw = Math.max(2, Math.round(W * scale)), ch = Math.max(2, Math.round(H * scale));
@@ -3151,7 +3539,8 @@
       var ctx = canvas.getContext("2d", { willReadFrequently:true });
       ctx.drawImage(img, 0, 0, cw, ch);
       data = ctx.getImageData(0, 0, cw, ch).data;
-    }catch(e){ q.state = "done"; refreshQBoxes(); return; }
+    }catch(e){ q.state = "done"; releaseImg(); canvas.width=0; refreshQBoxes(); return; }
+    canvas.width = 0; canvas.height = 0;
     var n = cw * ch;
     var gray = new Float32Array(n);
     var sum = 0, hiClip = 0, loClip = 0, rS = 0, bS = 0;
@@ -3211,6 +3600,8 @@
         }
       }
     }catch(e){ /* eye check is best-effort only */ }
+    try{ if(typeof fc!=="undefined" && fc){ fc.width=0; fc.height=0; } }catch(e){}
+    releaseImg();
     q.state = "done";
     refreshQBoxes();
     if(finished) renderResults();
@@ -3242,8 +3633,8 @@
   $("btnResume").addEventListener("click", function(){ resumingFlag = true; applyResume(); });
   $("btnDiscardSave").addEventListener("click", function(){ clearSave(); });
   $("btnFilterContinue").addEventListener("click", filterContinue);
-  $("btnFilterPullAll").addEventListener("click", function(){ filteredOut = []; renderFilter(); });
-  $("filterGrid").addEventListener("click", function(e){ var t=e.target; var id=t&&t.getAttribute&&t.getAttribute("data-pullback"); if(id==null) return; filteredOut = filteredOut.filter(function(it){ return String(it.id)!==String(id); }); renderFilter(); });
+  $("btnFilterPullAll").addEventListener("click", function(){ filteredOut = []; saveProgress(); renderFilter(); });
+  $("filterGrid").addEventListener("click", function(e){ var t=e.target; var id=t&&t.getAttribute&&t.getAttribute("data-pullback"); if(id==null) return; filteredOut = filteredOut.filter(function(it){ return String(it.id)!==String(id); }); saveProgress(); renderFilter(); });
   $("btnCullKeep").addEventListener("click", function(){ cullDecision(true); });
   $("btnCullReject").addEventListener("click", function(){ cullDecision(false); });
   $("btnCullUndo").addEventListener("click", cullUndo);
@@ -3275,6 +3666,7 @@
     ranked.forEach(function(it){ if(String(it.id)===String(id)) item = it; });
     if(!item) return;
     if(cb.checked) selectSet[item.id] = true; else delete selectSet[item.id];
+    saveProgress();
     // Re-render so the photo moves between the Selects and Others sections, preserving expanded / show-more state
     renderContact();
   });
@@ -3302,7 +3694,7 @@
     analysisQueue.length = 0;
     sourceDirHandle=null; sourceDirName=""; sortBusy=false;
     failedRaws=[]; fallbackDismissed=false; fallbackBusy=false; fallbackAttempted=false; fallbackNote="";
-    show("empty"); updateStats(); window.scrollTo({top:0});
+    show("empty"); updateStats(); renderResumeList(); window.scrollTo({top:0});
   }
   $("btnNewTop").addEventListener("click", newFolder);
   $("btnNew2").addEventListener("click", newFolder);
@@ -3625,7 +4017,7 @@
         '<div class="cgrid">' + list.map(function(it){
           var picked = !!ai.catPicks[it.id];
           return '<div class="ccard' + (picked ? " sel" : "") + '">' +
-            '<img src="' + it.url + '" alt="">' +
+            thumbImg(it) +
             '<div class="cmeta"><span class="cname">' + esc(it.name) + '</span>' + pairBadge(it) + aiLabelsHTML(it) +
             '<button class="btn small' + (picked ? " primary" : "") + '" type="button" data-catpick="' + it.id + '">' +
             (picked ? "★ Best of " + esc(cat) : "Pick as best") + '</button></div></div>';
@@ -3682,7 +4074,7 @@
     var t = e.target, id = t && t.getAttribute && t.getAttribute("data-catpick");
     if(id == null) return;
     if(ai.catPicks[id]) delete ai.catPicks[id]; else ai.catPicks[id] = true;
-    renderCategoryStage(); updateStats();
+    saveProgress(); renderCategoryStage(); updateStats();
   });
   $("btnCatContinue").addEventListener("click", finishCategoryStage);
   $("btnCatSkip").addEventListener("click", function(){ ai.catPicks = {}; finishCategoryStage(); });
@@ -3697,10 +4089,25 @@
     } else if(rid != null){
       var p = ai.people[+rid];
       var name = window.prompt("Name for this person:", p.name);
-      if(name && name.trim()){ p.name = name.trim().slice(0, 40); renderContact(); refreshQBoxes(); }
+      if(name && name.trim()){ p.name = name.trim().slice(0, 40); saveProgress(); renderContact(); refreshQBoxes(); }
     }
   });
+  $("btnImportSession").addEventListener("click", function(){ $("inputSession").click(); });
+  $("inputSession").addEventListener("change", function(){
+    var f = this.files && this.files[0]; this.value = "";
+    if(!f) return;
+    f.text().then(function(txt){
+      var d = JSON.parse(txt);
+      if(!d || typeof d!=="object" || !d.stage || !(d.ranked||d.cullList||d.pool)) throw new Error("not a Photo Selects session");
+      var key = d.key || ("photoselects:v2:imported:" + (d.photoCount|| (d.ranked||[]).length));
+      var rec = { key:key, data:d, dirHandle:null };
+      idbTx("readwrite", function(store){ return store.put(rec); }).catch(function(){
+        try{ localStorage.setItem(key, JSON.stringify(d)); }catch(e){}
+      }).then(function(){ renderResumeList(); startResume(rec); });
+    }).catch(function(e){ showError("That file isn't a readable Photo Selects session backup (" + (e.message||e) + "). Nothing was changed."); });
+  });
   aiLoadPrefs();
+  renderResumeList();
   if(!FS_SUPPORTED) $("browserNotice").classList.add("show");
   show("empty");
 })();
