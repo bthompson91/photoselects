@@ -354,6 +354,11 @@
     .filter-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
     .rlist{grid-template-columns:1fr}
   }
+  .modepick{display:flex;flex-direction:column;gap:6px;font-size:14px}
+  .modepick label{display:flex;gap:8px;align-items:flex-start;text-transform:none;letter-spacing:0;font-size:14px;color:var(--text);font-weight:600;cursor:pointer;max-width:46ch}
+  .modepick input{width:19px;height:19px;accent-color:var(--accent);flex:0 0 auto;margin-top:1px}
+  .modepick .modedesc{display:block;font-size:12.5px;color:var(--muted);font-weight:500;line-height:1.45}
+  .field.disabled{opacity:.45}
   .thumbcache-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--muted)}
 </style>
 </head>
@@ -431,6 +436,13 @@
     </div>
     <div class="setup" aria-label="Ranking settings">
       <div class="field">
+        <label>Mode</label>
+        <div class="modepick" role="radiogroup" aria-label="Mode">
+          <label><input type="radio" name="mode" id="modeNormal" value="normal" checked><span>Normal ranking<span class="modedesc">Quality filter, duplicates, cull, then duels down to your Selects target.</span></span></label>
+          <label><input type="radio" name="mode" id="modeDupes" value="dupes"><span>Duplicates only — one best per batch<span class="modedesc">For family photos and bursts: rank inside each duplicate batch only, keep the 1 best from every batch. No Selects target — you get one winner per batch, however many batches there are. Recommended: also tick <b>Group by person</b> below (~54 MB) so different families in the same spot don't get grouped together.</span></span></label>
+        </div>
+      </div>
+      <div class="field" id="fieldTarget">
         <label for="inputTarget">Selects target</label>
         <div class="row"><input type="number" id="inputTarget" value="20" min="1" max="9999" step="1"> <span>photos wanted as Selects</span></div>
       </div>
@@ -449,7 +461,7 @@
         <label for="chkJsonAutosave">Folder JSON autosave</label>
         <div class="row"><input type="checkbox" id="chkJsonAutosave" checked> <span>Also write <b>photoselects-session.json</b> into the picked folder as you go (Chrome/Edge, needs folder write access). Browser save stays on either way. The JSON holds filenames + decisions only and stays in your folder.</span></div>
       </div>
-      <p class="hint">Set these before you load a folder. The top photos in your final ranking — up to the target — become Selects; the rest go to Others, and anything you reject goes to Rejects.</p>
+      <p class="hint" id="setupHint">Set these before you load a folder. The top photos in your final ranking — up to the target — become Selects; the rest go to Others, and anything you reject goes to Rejects.</p>
       <div class="thumbcache-row"><button class="btn small ghost" id="btnClearThumbs" type="button">Clear thumbnail cache</button><span id="thumbCacheInfo">Thumbnails are cached in this browser so reloads and resumes are instant.</span></div>
     </div>
     <div class="aipanel" aria-label="Optional AI models">
@@ -464,7 +476,7 @@
       <div class="airow">
         <input type="checkbox" id="aiFaces">
         <label for="aiFaces">Group by person — YuNet + SFace <span class="aisize">~54 MB download</span>
-        <span class="aidesc">Finds faces and groups photos by person. On the contact sheet you can rename people, filter to one person, and check nobody was left out of the Selects. Face data never leaves this browser.</span></label>
+        <span class="aidesc">Finds faces and groups photos by person. In Duplicates-only mode this also splits batches when the people differ (different families, same backdrop) and merges batches with the same people. On the contact sheet you can rename people, filter to one person, and check nobody was left out of the Selects. Face data never leaves this browser.</span></label>
       </div>
       <div class="airow">
         <input type="checkbox" id="aiSiglip">
@@ -523,10 +535,11 @@
     </div>
     <p class="swipe-hint">On touch: swipe <b>← left</b> to keep the left photo, swipe <b>→ right</b> to keep the right photo. Scrolling up / down still works as normal.</p>
     <div class="duel-actions">
-      <button class="btn" id="btnTie" type="button">It's a tie</button>
+      <button class="btn" id="btnTie" type="button">↑ It's a tie — keep both</button>
+      <button class="btn reject" id="btnRejectBoth" type="button">↓ Reject both</button>
       <button class="btn ghost" id="btnUndo" type="button">↩ Undo last pick</button>
     </div>
-    <p class="keys" role="note" aria-label="Keyboard shortcuts">Keyboard — <kbd>←</kbd> pick left &nbsp;·&nbsp; <kbd>→</kbd> pick right &nbsp;·&nbsp; <kbd>S</kbd> lock left as Select &nbsp;·&nbsp; <kbd>L</kbd> lock right as Select &nbsp;·&nbsp; <kbd>A</kbd> reject left &nbsp;·&nbsp; <kbd>K</kbd> reject right &nbsp;·&nbsp; <kbd>T</kbd> tie &nbsp;·&nbsp; <kbd>U</kbd> undo</p>
+    <p class="keys" role="note" aria-label="Keyboard shortcuts">Keyboard — <kbd>←</kbd> pick left &nbsp;·&nbsp; <kbd>→</kbd> pick right &nbsp;·&nbsp; <kbd>↑</kbd> tie, keep both &nbsp;·&nbsp; <kbd>↓</kbd> reject both &nbsp;·&nbsp; <kbd>S</kbd> lock left as Select &nbsp;·&nbsp; <kbd>L</kbd> lock right as Select &nbsp;·&nbsp; <kbd>A</kbd> reject left &nbsp;·&nbsp; <kbd>K</kbd> reject right &nbsp;·&nbsp; <kbd>T</kbd> tie &nbsp;·&nbsp; <kbd>U</kbd> undo</p>
     <p class="seednote" id="seedNote"></p>
 
     <div class="sofar">
@@ -549,6 +562,7 @@
         </button>
         <div class="qbox" id="dupeQLeft" aria-live="polite"></div>
         <button class="btn" id="btnNotDupeLeft" type="button">This is not a duplicate</button>
+        <button class="btn reject hidden" id="btnDupeRejectLeft" type="button">✕ Reject this photo</button>
       </div>
       <div class="side">
         <button class="pick pivot" id="dupePickRight" type="button" aria-label="Choose right picture">
@@ -557,15 +571,18 @@
         </button>
         <div class="qbox" id="dupeQRight" aria-live="polite"></div>
         <button class="btn" id="btnNotDupeRight" type="button">This is not a duplicate</button>
+        <button class="btn reject hidden" id="btnDupeRejectRight" type="button">✕ Reject this photo</button>
       </div>
       <div class="vs" aria-hidden="true">VS</div>
     </div>
     <div class="duel-actions">
-      <button class="btn" id="btnDupeTie" type="button">It's a tie</button>
+      <button class="btn" id="btnDupeTie" type="button">↑ It's a tie — keep both</button>
+      <button class="btn reject" id="btnDupeRejectBoth" type="button">↓ Reject both</button>
+      <button class="btn ghost hidden" id="btnMergeNextBatch" type="button">Merge with next batch</button>
       <button class="btn ghost" id="btnDupeUndo" type="button">↩ Undo last pick</button>
     </div>
-    <p class="keys">Keyboard: <kbd>←</kbd> left &nbsp;·&nbsp; <kbd>→</kbd> right &nbsp;·&nbsp; <kbd>T</kbd> tie &nbsp;·&nbsp; <kbd>U</kbd> undo</p>
-    <p style="text-align:center;color:var(--muted);font-size:13px;margin:10px auto 0;max-width:640px">Same angle or moment. Only each batch's winner goes forward — the rest go to Others. Grouped by mistake? Use its “This is not a duplicate” button.</p>
+    <p class="keys">Keyboard: <kbd>←</kbd> left &nbsp;·&nbsp; <kbd>→</kbd> right &nbsp;·&nbsp; <kbd>↑</kbd> tie, keep both &nbsp;·&nbsp; <kbd>↓</kbd> reject both &nbsp;·&nbsp; <kbd>U</kbd> undo</p>
+    <p id="dupeNote" style="text-align:center;color:var(--muted);font-size:13px;margin:10px auto 0;max-width:760px">Same angle or moment. Only each batch's winner goes forward — the rest go to Others. Grouped by mistake? Use its “This is not a duplicate” button.</p>
 
     <div class="sofar">
       <h3>This batch — best first</h3>
@@ -1255,6 +1272,12 @@
     });
   }
   function stagePct(){
+    if(dupesMode()){
+      if(stage==="contact"||stage==="done"||finished) return 100;
+      if(stage==="cull") return cullList.length ? 80+Math.round(cullIdx/cullList.length*18) : 80;
+      if(stage==="dupe") return dupeBatches.length ? 5+Math.round(dupeIdx/dupeBatches.length*72) : 20;
+      return 2;
+    }
     if(stage==="filter") return 5;
     if(stage==="dupe") return dupeBatches.length ? 5+Math.round(dupeIdx/dupeBatches.length*30) : 20;
     if(stage==="cull") return cullList.length ? 40+Math.round(cullIdx/cullList.length*25) : 40;
@@ -1275,7 +1298,7 @@
     var people = [];
     try{ people = (ai.people||[]).map(function(p){ return { name:p.name, paths:Object.keys(p.itemIds).map(function(id){ var it=items[+id]; return it?it.path:null; }).filter(Boolean) }; }); }catch(e){}
     return { v:3, app:"Photo Selects", appVersion:"2026-12-26", completed:false, key:sessionKey, savedAt:Date.now(), stage:stage, picks:picks,
-      selectsTarget:selectsTarget, dupeWindowSec:dupeWindowSec,
+      selectsTarget:selectsTarget, mode:mode, dupeWindowSec:dupeWindowSec,
       folderName:sourceDirName||((items[0]&&items[0].path.indexOf("/")>0)?items[0].path.split("/")[0]:""), photoCount:items.length, fileCount:files.length, pct:stagePct(), files:files,
       ranked:pathsOf(ranked), rejected:pathsOf(rejected), locked:pathsOf(lockedSelects),
       filtered:pathsOf(filteredOut), filterPool:pathsOf(typeof filterPoolAll!=="undefined"?filterPoolAll:[]),
@@ -1284,7 +1307,7 @@
       dupeBatches:runsToPaths(dupeBatches), ungrouped:pathsOf(ungroupedItems),
       dupeIdx:dupeIdx, dupeCur:pathsOf(dupeCur), dupeRanked:pathsOf(dupeRanked), dupeQ:dupeQ, dupeLow:dupeLow, dupeHigh:dupeHigh,
       dupeWinners:pathsOf(dupeWinners), dupeLosers:pathsOf(dupeLosers), dupePulled:pathsOf(dupePulled),
-      dupeRecords:(dupeBatchRecords||[]).map(function(r){ return { index:r.index, winner:r.winner?r.winner.path:null, losers:pathsOf(r.losers), size:r.size, time:r.time }; }),
+      dupeRecords:(dupeBatchRecords||[]).map(function(r){ return { index:r.index, winner:r.winner?r.winner.path:null, losers:pathsOf(r.losers), size:r.size, time:r.time, noWinner:!!r.noWinner }; }),
       koLosers:pathsOf(koLosers), koRound:pathsOf(koRoundArr), koNext:pathsOf(koNextArr), koPairIdx:koPairIdx, koRoundNum:koRoundNum,
       koBeat:Object.keys(koBeat).reduce(function(o,k){ var it=items[+k]; if(it) o[it.path]=pathsOf(koBeat[k]); return o; },{}),
       wcQueue:pathsOf(wcQueue), wcIdx:wcIdx, wcTotal:wcTotal,
@@ -1514,7 +1537,7 @@
         var pct = (d.pct!==undefined && d.pct!==null) ? " · ~" + d.pct + "% done" : "";
         return '<div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:8px 0">' +
           '<button class="btn primary small" type="button" data-resume="' + i + '">Resume folder — ' + name + '</button>' +
-          '<span style="font-size:13.5px">' + count + ' · ' + esc(stageLabel(d)) + pct + ' · target ' + (d.selectsTarget||20) + ' Selects · saved ' + esc(when) + (r.legacy ? ' · recovered save' : '') + '</span>' +
+          '<span style="font-size:13.5px">' + count + ' · ' + esc(stageLabel(d)) + pct + (d.mode==="dupes" ? ' · duplicates only, one best per batch' : ' · target ' + (d.selectsTarget||20) + ' Selects') + ' · saved ' + esc(when) + (r.legacy ? ' · recovered save' : '') + '</span>' +
           '<button class="btn small ghost" type="button" data-discard="' + i + '">Discard</button></div>';
       }).join("");
       list.querySelectorAll("[data-resume]").forEach(function(btn){
@@ -1595,6 +1618,8 @@
       var extra = Object.keys(cur).filter(function(p){ return !savedPaths[p]; }).length;
       if(missing || extra) resumeReport = missing + " saved file(s) missing from this folder, " + extra + " new file(s) not in the save — resumed with what matches.";
     }
+    mode = d.mode === "dupes" ? "dupes" : "normal";
+    syncModeUI();
     selectsTarget = d.selectsTarget||selectsTarget;
     var ti = $("inputTarget"); if(ti) ti.value = selectsTarget;
     dupeWindowSec = d.dupeWindowSec||dupeWindowSec;
@@ -1606,10 +1631,10 @@
     dupeWinners = itemsByPaths(d.dupeWinners); dupeLosers = itemsByPaths(d.dupeLosers); dupePulled = itemsByPaths(d.dupePulled);
     dupeBatchRecords = (d.dupeRecords||[]).map(function(r){
       var w = itemsByPaths([r.winner])[0];
-      return { index:r.index, winner:w, losers:itemsByPaths(r.losers), size:r.size, time:r.time };
-    }).filter(function(r){ return r.winner; });
+      return { index:r.index, winner:w||null, losers:itemsByPaths(r.losers), size:r.size, time:r.time, noWinner:!!r.noWinner };
+    }).filter(function(r){ return r.winner || r.noWinner; });
     dupeLosers.forEach(function(it){ var rec = dupeBatchRecords.filter(function(r){ return r.losers.indexOf(it)>=0; })[0];
-      if(rec){ it.dupeBatchIndex = rec.index; it.dupeWinnerName = rec.winner.name; } });
+      if(rec && rec.winner){ it.dupeBatchIndex = rec.index; it.dupeWinnerName = rec.winner.name; } });
     filteredOut = itemsByPaths(d.filtered);
     if(typeof filterPoolAll!=="undefined") filterPoolAll = itemsByPaths(d.filterPool);
     lockedSelects = itemsByPaths(d.locked); rejected = itemsByPaths(d.rejected);
@@ -1652,6 +1677,9 @@
     if(d.stage==="filter"){
       stage="filter"; if(!filterPoolAll.length) filterPoolAll = items.slice();
       renderFilter(); show("filter"); updateStats(); return;
+    }
+    if(dupesMode() && d.stage==="dupe" && dupeIdx >= dupeBatches.length){
+      startSingletonCull(); return;
     }
     if(d.stage==="dupe" && dupeBatches.length && dupeIdx < dupeBatches.length){
       stage="dupe"; dupeHistory=[];
@@ -1718,6 +1746,8 @@
 
   /* Selects target + duplicate culling state */
   var selectsTarget = 20;
+  var mode = "normal";           // "normal" | "dupes" (duplicates only, one best per batch)
+  function dupesMode(){ return mode === "dupes"; }
   var dupeWindowSec = 60;
   var stage = "idle";            // "idle" | "dupe" | "main" | "contact" | "done"
   var pool = [];                 // photos that go forward to the main ranking
@@ -1758,7 +1788,20 @@
   }
   function aliveCount(){ return koNextArr.length + Math.max(0, koRoundArr.length - koPairIdx*2); }
 
+  function syncModeUI(){
+    var dn = $("modeDupes"), nm = $("modeNormal");
+    if(dn) dn.checked = dupesMode();
+    if(nm) nm.checked = !dupesMode();
+    var ft = $("fieldTarget"), ti = $("inputTarget");
+    if(ft) ft.classList.toggle("disabled", dupesMode());
+    if(ti) ti.disabled = dupesMode();
+    var hint = $("setupHint");
+    if(hint) hint.innerHTML = dupesMode()
+      ? "Duplicates only: batches are formed from capture time + visual similarity" + (($("aiFaces") && $("aiFaces").checked) ? ", then split/merged by who is in the photo" : " — tick <b>Group by person</b> below (~54 MB) so different families in the same spot are split into their own batches") + ". Rank each batch, keep its 1 best, quick keep/reject for singletons, then check the winners sheet. No target needed."
+      : "Set these before you load a folder. The top photos in your final ranking — up to the target — become Selects; the rest go to Others, and anything you reject goes to Rejects.";
+  }
   function readSettings(){
+    mode = ($("modeDupes") && $("modeDupes").checked) ? "dupes" : "normal";
     var t = parseInt($("inputTarget").value, 10);
     selectsTarget = (isFinite(t) && t >= 1) ? Math.min(t, 9999) : 20;
     var w = parseInt($("inputWindow").value, 10);
@@ -1792,7 +1835,7 @@
   function updateStats(){
     var _fc = totalFileCount(items);
     $("statTotal").textContent = items.length + (_fc>items.length ? " ("+_fc+" files)" : "");
-    $("statTarget").textContent = "Top " + selectsTarget + " = Selects";
+    $("statTarget").textContent = dupesMode() ? "Duplicates only — 1 best per batch" : "Top " + selectsTarget + " = Selects";
     var pct = 0;
     var stageLabel = "Ranking";
     var label = "Getting started…";
@@ -1817,18 +1860,26 @@
     } else if(stage==="cull"){
       $("statPlaced").textContent = cullIdx + " of " + cullList.length + " culled · " + cullRejected.length + " rejected";
       pct = cullList.length ? 40 + Math.round(cullIdx/cullList.length*25) : 40;
-      stageLabel = "Step 3 of 4 — Single-photo cull (one at a time)";
+      stageLabel = dupesMode() ? "Duplicates only — singletons (no duplicates)" : "Step 3 of 4 — Single-photo cull (one at a time)";
       label = "Photo " + Math.min(cullIdx+1,cullList.length) + " of " + cullList.length;
-      detail = "<b>" + cullIdx + " of " + cullList.length + "</b> culled · <b>" + cullRejected.length + "</b> rejected · kept photos go to the duels.";
+      detail = dupesMode()
+        ? "<b>" + cullIdx + " of " + cullList.length + "</b> singletons decided · <b>" + cullRejected.length + "</b> rejected · Keep = it joins the batch winners as a Select."
+        : "<b>" + cullIdx + " of " + cullList.length + "</b> culled · <b>" + cullRejected.length + "</b> rejected · kept photos go to the duels.";
+      if(dupesMode()) pct = cullList.length ? 80 + Math.round(cullIdx/cullList.length*18) : 80;
     } else if(stage==="dupe"){
       $("statPlaced").textContent = "Duplicate batch " + Math.min(dupeIdx+1, dupeBatches.length) + " of " + dupeBatches.length + " · " + dupeWinners.length + (dupeWinners.length===1 ? " winner" : " winners") + " through";
       var dupeDone = dupeWinners.length + dupeLosers.length + dupePulled.length + (dupeRanked ? dupeRanked.length : 0);
       if(dupeDone > groupedTotal) dupeDone = groupedTotal;
-      pct = totalWork ? 5 + Math.round(dupeDone / totalWork * 35) : 5;
-      stageLabel = "Step 2 of 4 — Duplicate / same-angle batches";
+      pct = dupesMode()
+        ? (dupeBatches.length ? 5 + Math.round(Math.min(dupeIdx,dupeBatches.length)/dupeBatches.length*72) : 5)
+        : (totalWork ? 5 + Math.round(dupeDone / totalWork * 35) : 5);
+      stageLabel = dupesMode() ? "Duplicates only — one best per batch" : "Step 2 of 4 — Duplicate / same-angle batches";
       label = "Batch " + Math.min(dupeIdx+1, dupeBatches.length) + " of " + dupeBatches.length;
       var batchesDone = Math.max(0, dupeIdx);
-      detail = "<b>" + dupeDone + " of " + groupedTotal + "</b> duplicate photos sorted · <b>" + batchesDone + " of " + dupeBatches.length + "</b> batches done · then the single-photo cull.";
+      var photosLeft = Math.max(0, groupedTotal - dupeDone);
+      detail = dupesMode()
+        ? "<b>" + batchesDone + " of " + dupeBatches.length + "</b> batches done · <b>" + dupeWinners.length + "</b> winners kept · <b>" + photosLeft + "</b> batch photos left" + (ungroupedItems.length ? " · then <b>" + ungroupedItems.length + "</b> singletons" : "") + "."
+        : "<b>" + dupeDone + " of " + groupedTotal + "</b> duplicate photos sorted · <b>" + batchesDone + " of " + dupeBatches.length + "</b> batches done · then the single-photo cull.";
     } else if(stage==="category"){
       $("statPlaced").textContent = Object.keys(ai.catPicks).length + " category picks";
       pct = 62;
@@ -1838,9 +1889,11 @@
     } else if(stage==="contact"){
       $("statPlaced").textContent = ranked.length + " of " + (pool.length || ranked.length) + " placed" + (rejected.length ? " · " + rejected.length + " rejected" : "");
       pct = 100;
-      stageLabel = "Ranking complete";
-      label = "All photos ranked — check your Selects";
-      detail = "<b>" + ranked.length + "</b> photos ranked in <b>" + picks + "</b> picks. Review the contact sheet below.";
+      stageLabel = dupesMode() ? "Duplicates only — winners sheet" : "Ranking complete";
+      label = dupesMode() ? "One best per batch — check your winners" : "All photos ranked — check your Selects";
+      detail = dupesMode()
+        ? "<b>" + selectCount() + "</b> winners ticked as Selects · <b>" + dupeLosers.length + "</b> batch losers in Others. Untick a winner, or tick a runner-up in Others to swap it in."
+        : "<b>" + ranked.length + "</b> photos ranked in <b>" + picks + "</b> picks. Review the contact sheet below.";
     } else if(stage==="done"){
       var poolTotalDone = pool.length || items.length;
       $("statPlaced").textContent = ranked.length + " of " + poolTotalDone + " placed" + (rejected.length ? " · " + rejected.length + " rejected" : "");
@@ -2377,6 +2430,88 @@
     dupeBatches = batches;
     ungroupedItems = (activeItems||items).filter(function(it){ return !grouped[it.id]; });
   }
+  /* Family-photo refinement (Duplicates-only mode, people AI on):
+     a visual batch at one backdrop can contain several families.
+     Split it when the set of people differs materially; merge batches
+     (or singletons) with the same people in a similar scene/time.
+     Bride+groom appear in every family shot, so sets are compared by
+     Jaccard overlap, not identity: same family missing one member
+     scores ~0.67-0.75, a different family sharing the couple scores 0.5. */
+  function personSet(it){ return (it && it.peopleIds) || []; }
+  function setJaccard(a, b){
+    if(!a.length || !b.length) return 0;
+    var inB = {}; b.forEach(function(x){ inB[x]=1; });
+    var inter = a.filter(function(x){ return inB[x]; }).length;
+    return inter / (a.length + b.length - inter);
+  }
+  function groupPeopleSet(group){
+    // Most common person-set in the group (representative).
+    var counts = {}, best = [], bestN = 0;
+    group.forEach(function(it){
+      var set = personSet(it); if(!set.length) return;
+      var k = set.slice().sort(function(x,y){return x-y;}).join(",");
+      counts[k] = (counts[k]||0) + 1;
+      if(counts[k] > bestN){ bestN = counts[k]; best = set; }
+    });
+    return best;
+  }
+  function refineBatchesWithFaces(){
+    if(!ai.faces || !ai.peopleDone) return false;
+    var groups = [];
+    dupeBatches.forEach(function(batch){
+      var subs = [];
+      batch.slice().sort(function(a,b){ return a.time-b.time; }).forEach(function(it){
+        var set = personSet(it);
+        var home = null;
+        if(set.length){
+          subs.forEach(function(sub){
+            if(home) return;
+            if(setJaccard(set, groupPeopleSet(sub)) >= 0.6) home = sub;
+          });
+        }
+        if(!home && !set.length && subs.length){
+          // No faces found: keep with the subgroup shot closest in time.
+          var bestDt = Infinity;
+          subs.forEach(function(sub){
+            var dt = Math.min.apply(null, sub.map(function(x){ return Math.abs(x.time-it.time); }));
+            if(dt < bestDt){ bestDt = dt; home = sub; }
+          });
+        }
+        if(home) home.push(it); else subs.push([it]);
+      });
+      subs.forEach(function(sub){ groups.push(sub); });
+    });
+    ungroupedItems.forEach(function(it){ groups.push([it]); });
+    // Merge groups with the same people + similar scene or close in time
+    // (same family returning to the backdrop, or a burst split by a pause).
+    var merged = true, guard = 0;
+    while(merged && guard++ < 20){
+      merged = false;
+      outer:
+      for(var i=0;i<groups.length;i++){
+        for(var j=i+1;j<groups.length;j++){
+          var a = groups[i], b = groups[j];
+          var sa = groupPeopleSet(a), sb = groupPeopleSet(b);
+          if(!sa.length || !sb.length) continue;
+          if(setJaccard(sa, sb) < 0.6) continue;
+          var nearest = Infinity;
+          a.forEach(function(x){ b.forEach(function(y){ nearest = Math.min(nearest, Math.abs(x.time-y.time)/1000); }); });
+          var similarScene = a.some(function(x){ return b.some(function(y){ return aiSimilar(x, y, false); }); });
+          if(similarScene || nearest <= Math.max(300, dupeWindowSec*5)){
+            groups[i] = a.concat(b).sort(function(x,y){ return x.time-y.time; });
+            groups.splice(j, 1);
+            merged = true;
+            break outer;
+          }
+        }
+      }
+    }
+    dupeBatches = groups.filter(function(g){ return g.length > 1; });
+    var grouped = {};
+    dupeBatches.forEach(function(g){ g.forEach(function(it){ grouped[it.id]=1; }); });
+    ungroupedItems = (activeItems||items).filter(function(it){ return !grouped[it.id]; });
+    return true;
+  }
   async function prepareCulling(){
     readSettings();
     var token = loadToken;
@@ -2432,6 +2567,21 @@
       if(token !== loadToken) return;
       setLoadStatus(null);
     }
+    if(dupesMode()){
+      // No quality-filter stage, no duels: batches -> winners -> singletons.
+      if(ai.faces){
+        setLoadStatus("People AI (YuNet+SFace) reading <b>" + items.length + " photos</b> — first time downloads the model (~54 MB), then it is cached. This splits batches when the people differ, so each family gets its own batch…", 0, items.length);
+        await aiRun("faces", items.slice(), 960);
+        if(token !== loadToken) return;
+        setLoadStatus(null);
+      }
+      activeItems = items.slice();
+      buildBatches();
+      refineBatchesWithFaces();
+      if(dupeBatches.length){ startDupeStage(); }
+      else { startSingletonCull(); }
+      return;
+    }
     if(ai.faces) aiRun("faces", items.slice(), 960);
     if(ai.siglip) aiRun("siglip", items.slice(), 448);
     if(pendingResume){ /* user chooses via resume bar; a fresh run starts at the quality filter if they discard, resume restores saved state */ }
@@ -2448,11 +2598,14 @@
     cullCurrent = cullList[cullIdx];
     $("cullImg").src = cullCurrent.url; $("cullImg").alt = cullCurrent.name;
     $("cullName").innerHTML = esc(cullCurrent.name) + pairBadge(cullCurrent);
-    $("cullSub").innerHTML = "Photo <b>" + (cullIdx+1) + " of " + cullList.length + "</b> · <b>" + cullRejected.length + "</b> rejected so far · kept photos go forward to the head-to-head ranking";
+    $("cullSub").innerHTML = dupesMode()
+      ? "Singleton <b>" + (cullIdx+1) + " of " + cullList.length + "</b> — no duplicates of this one. <b>Keep</b> = it joins the batch winners as a Select · <b>Reject</b> = Rejects folder"
+      : "Photo <b>" + (cullIdx+1) + " of " + cullList.length + "</b> · <b>" + cullRejected.length + "</b> rejected so far · kept photos go forward to the head-to-head ranking";
     renderQBox($("cullQ"), cullCurrent);
     if(cullList[cullIdx+1]) preloadItem(cullList[cullIdx+1]);
     if(cullList[cullIdx+2]) preloadItem(cullList[cullIdx+2]);
     var b=$("btnCullUndo"); if(b) b.disabled = cullHistory.length===0;
+    var sk=$("btnCullSkipAll"); if(sk) sk.textContent = dupesMode() ? "Keep all remaining singletons" : "Keep all remaining — skip cull";
   }
   function cullDecision(keep){
     if(stage!=="cull" || !cullCurrent) return;
@@ -2464,9 +2617,32 @@
     var s = cullHistory.pop(); if(!s) return;
     cullIdx = s.idx; cullRejected = s.rejected; saveProgress(); renderCull(); updateStats();
   }
+  /* Duplicates-only: singletons (no duplicates, plus anything pulled out
+     of a batch) get a fast keep/reject cull. Keep = joins the winners. */
+  function startSingletonCull(){
+    var singles = ungroupedItems.concat(dupePulled).filter(function(it){
+      return cullRejected.indexOf(it)<0 && rejected.indexOf(it)<0;
+    });
+    // On resume mid-cull, cullList/cullIdx/cullRejected are already restored.
+    if(stage!=="cull" || !cullList.length){
+      cullList = singles.slice().sort(function(a,b){ return (a.time||0)-(b.time||0); });
+      cullIdx = 0; cullRejected = []; cullHistory = [];
+    }
+    if(cullIdx >= cullList.length){ finishDupesOnly(); return; }
+    stage = "cull";
+    show("cull"); renderCull(); updateStats(); saveProgress();
+  }
+  function finishDupesOnly(){
+    var keptSingles = cullList.filter(function(it){ return cullRejected.indexOf(it)<0; });
+    ranked = dupeWinners.concat(keptSingles).sort(function(a,b){ return (a.time||0)-(b.time||0); });
+    pool = ranked.slice();
+    lockedSelects = [];
+    finish();
+  }
   function finishCullStage(){
     cullCurrent = null;
     var kept = cullList.filter(function(it){ return cullRejected.indexOf(it)<0; });
+    if(dupesMode()){ finishDupesOnly(); return; }
     if(kept.length===0){ showError("Every photo was rejected in the cull — nothing left to rank. Undo a reject or load a new folder."); show("cull"); return; }
     activeItems = kept;
     pool = kept.slice();
@@ -2528,7 +2704,8 @@
     return {
       idx:dupeIdx, cur:dupeCur.slice(), rankedIn:dupeRanked.slice(), q:dupeQ,
       low:dupeLow, high:dupeHigh, picks:picks,
-      winners:dupeWinners.slice(), losers:dupeLosers.slice(), pulled:dupePulled.slice(), batchRecords:dupeBatchRecords.slice()
+      winners:dupeWinners.slice(), losers:dupeLosers.slice(), pulled:dupePulled.slice(), batchRecords:dupeBatchRecords.slice(),
+      batches:dupeBatches.map(function(b){ return b.slice(); }), ungrouped:ungroupedItems.slice(), rejected:rejected.slice()
     };
   }
   function startDupeStage(){
@@ -2567,6 +2744,20 @@
       dupeBatches[dupeIdx].length + " photos of the same angle/moment · placing <b>" + esc(dupeCurrent.name) + "</b> — click the better shot";
     renderQBox($("dupeQLeft"), dupeLeftItem);
     renderQBox($("dupeQRight"), dupeRightItem);
+    var note = $("dupeNote");
+    if(note){
+      note.innerHTML = dupesMode()
+        ? (ai.faces && ai.peopleDone
+            ? "One best photo from this batch is kept as a Select — every batch gets a winner. Batches were split/merged by who is in the photo. Wrong grouping? <b>This is not a duplicate</b> pulls a photo into its own singleton decision; <b>Merge with next batch</b> joins two batches of the same family."
+            : "⚠ <b>Face AI is off</b> — different families in the same spot may be grouped into one batch, and only one winner would be kept. Use <b>This is not a duplicate</b> to pull a different family out (it gets its own keep/reject decision), or restart with <b>Group by person</b> ticked. Every batch still gets a winner.")
+        : "Same angle or moment. Only each batch's winner goes forward — the rest go to Others. Grouped by mistake? Use its “This is not a duplicate” button.";
+    }
+    ["btnDupeRejectLeft","btnDupeRejectRight"].forEach(function(id){ var b=$(id); if(b) b.classList.toggle("hidden", !dupesMode()); });
+    var mb = $("btnMergeNextBatch");
+    if(mb){
+      mb.classList.toggle("hidden", !(dupesMode() && dupeIdx+1 < dupeBatches.length));
+      mb.textContent = "Merge with next batch (" + (dupeBatches[dupeIdx+1] ? dupeBatches[dupeIdx+1].length : 0) + " photos)";
+    }
     renderDupeStrip();
     updateStats();
   }
@@ -2611,6 +2802,11 @@
     presentDupe();
   }
   function endBatch(){
+    if(!dupeRanked.length){
+      // Whole batch rejected (e.g. reject-both): record it so the winners
+      // sheet reports "no winner" instead of silently dropping the batch.
+      dupeBatchRecords.push({ index:dupeIdx, winner:null, losers:[], size:0, time:0, noWinner:true });
+    }
     if(dupeRanked.length){
       dupeWinners.push(dupeRanked[0]);
       var losers = dupeRanked.slice(1);
@@ -2628,6 +2824,7 @@
     updateStats();
   }
   function finishDupeStage(){
+    if(dupesMode()){ startSingletonCull(); return; }
     pool = dupeWinners.concat(dupePulled, ungroupedItems);
     startCullStage();
   }
@@ -2662,12 +2859,78 @@
     }
     saveProgress(); updateStats();
   }
+  /* Duplicates-only: reject a photo outright from its batch. */
+  function dupeReject(item){
+    if(stage!=="dupe" || !item) return;
+    if(item!==dupeCurrent && item!==dupePivot) return;
+    dupeHistory.push(dupeSnapshot());
+    if(rejected.indexOf(item)<0) rejected.push(item);
+    var ci = dupeCur.indexOf(item);
+    if(ci >= 0) dupeCur.splice(ci, 1);
+    if(item===dupePivot){
+      var ri = dupeRanked.indexOf(item);
+      if(ri >= 0) dupeRanked.splice(ri, 1);
+    }
+    if(ci >= 0 && ci < dupeQ) dupeQ--;
+    if(dupeCur.length===0){ dupeRanked = []; endBatch(); saveProgress(); updateStats(); return; }
+    if(dupeQ >= dupeCur.length){
+      if(dupeRanked.length===0 && dupeCur.length===1){ dupeRanked = [dupeCur[0]]; }
+      endBatch(); saveProgress(); updateStats(); return;
+    }
+    dupeCurrent = null; dupePivot = null;
+    dupeLow = 0; dupeHigh = dupeRanked.length;
+    presentDupe();
+    saveProgress(); updateStats();
+  }
+  /* Reject both photos in the pairing (↓). Batch continues with what's
+     left; if that empties it, endBatch records a no-winner batch. */
+  function dupeRejectBoth(){
+    if(stage!=="dupe" || !dupeCurrent || !dupePivot) return;
+    dupeHistory.push(dupeSnapshot());
+    picks++;
+    [dupeCurrent, dupePivot].forEach(function(it){ if(rejected.indexOf(it)<0) rejected.push(it); });
+    var removed = [dupeCurrent, dupePivot];
+    removed.forEach(function(item){
+      var ci = dupeCur.indexOf(item);
+      if(ci >= 0) dupeCur.splice(ci, 1);
+      var ri = dupeRanked.indexOf(item);
+      if(ri >= 0) dupeRanked.splice(ri, 1);
+      if(ci >= 0 && ci < dupeQ) dupeQ--;
+    });
+    dupeCurrent = null; dupePivot = null;
+    if(dupeCur.length===0){ dupeRanked = []; endBatch(); }
+    else if(dupeQ >= dupeCur.length){
+      if(dupeRanked.length===0 && dupeCur.length===1) dupeRanked = [dupeCur[0]];
+      endBatch();
+    } else {
+      dupeLow = 0; dupeHigh = dupeRanked.length;
+      presentDupe();
+    }
+    saveProgress(); updateStats();
+  }
+  /* Duplicates-only: same family split across two batches — join them. */
+  function mergeNextBatch(){
+    if(stage!=="dupe" || dupeIdx+1 >= dupeBatches.length) return;
+    dupeHistory.push(dupeSnapshot());
+    var next = dupeBatches.splice(dupeIdx+1, 1)[0];
+    // Remaining photos of this batch + next batch re-rank together;
+    // already-ranked order is kept as the starting order.
+    var rest = dupeCur.slice(dupeQ);
+    dupeCur = dupeRanked.concat(rest, next);
+    dupeBatches[dupeIdx] = dupeCur.slice();
+    dupeQ = dupeRanked.length;
+    dupeCurrent = null; dupePivot = null;
+    if(dupeQ >= dupeCur.length){ endBatch(); }
+    else { dupeLow = 0; dupeHigh = dupeRanked.length; presentDupe(); }
+    saveProgress(); updateStats();
+  }
   function dupeUndo(){
     var s = dupeHistory.pop();
     if(!s) return;
     dupeIdx = s.idx; dupeCur = s.cur; dupeRanked = s.rankedIn; dupeQ = s.q;
     dupeLow = s.low; dupeHigh = s.high; picks = s.picks;
     dupeWinners = s.winners; dupeLosers = s.losers; dupePulled = s.pulled; if(s.batchRecords) dupeBatchRecords = s.batchRecords;
+    if(s.batches) dupeBatches = s.batches; if(s.ungrouped) ungroupedItems = s.ungrouped; if(s.rejected) rejected = s.rejected;
     dupeCurrent = null; dupePivot = null;
     show("dupe");
     presentDupe();
@@ -3048,8 +3311,23 @@
   }
   function pickTie(){
     if(finished || !current || !pivot) return;
-    if(duelMode==="ko"){ koPick(current); return; }
-    if(duelMode==="wildcard" || duelMode==="insert"){ wcPick(pivot); return; }
+    if(duelMode==="ko"){
+      // Tie: both advance, nobody goes to Others.
+      koHistory.push(koSnapshot()); picks++;
+      koNextArr.push(current, pivot); koPairIdx++;
+      saveProgress(); presentKO(); updateStats(); return;
+    }
+    if(duelMode==="insert"){
+      // Tie: slot the wildcard in at this spot, both stay ranked.
+      wcHistory.push(wcSnapshot()); picks++;
+      insLow = insMid; insHigh = insMid;
+      presentInsert(); saveProgress(); updateStats(); return;
+    }
+    if(duelMode==="wildcard"){
+      // Tie with the cutoff: wildcard joins the top set, cutoff stays too.
+      wcHistory.push(wcSnapshot()); picks++;
+      startInsert(); saveProgress(); updateStats(); return;
+    }
     history.push(snapshot());
     picks++;
     // Tie: the two are equal, so take the left run's head first — the
@@ -3073,6 +3351,29 @@
     if(item === current) mergeL++; else mergeR++;
     saveProgress(); presentMerge();
     updateStats();
+  }
+  /* Reject both photos in the pairing (↓), every duel flavour. */
+  function rejectBoth(){
+    if(finished || !current || !pivot) return;
+    if(duelMode==="ko"){
+      koHistory.push(koSnapshot()); picks++;
+      [current, pivot].forEach(function(it){ if(rejected.indexOf(it)<0) rejected.push(it); });
+      koPairIdx++;
+      saveProgress(); presentKO(); updateStats(); return;
+    }
+    if(duelMode==="wildcard" || duelMode==="insert"){
+      wcHistory.push(wcSnapshot()); picks++;
+      [current, pivot].forEach(function(it){ if(rejected.indexOf(it)<0) rejected.push(it); });
+      ranked = ranked.filter(function(it){ return it!==current && it!==pivot; });
+      insTarget = insTarget.filter(function(it){ return it!==current && it!==pivot; });
+      if(insDisplaced===current || insDisplaced===pivot) insDisplaced = null;
+      duelMode = "wildcard"; wcIdx++;
+      saveProgress(); presentWildcard(); updateStats(); return;
+    }
+    history.push(snapshot()); picks++;
+    [current, pivot].forEach(function(it){ if(rejected.indexOf(it)<0) rejected.push(it); });
+    mergeL++; mergeR++;
+    saveProgress(); presentMerge(); updateStats();
   }
   function undo(){
     if(duelMode==="ko"){ koUndo(); return; }
@@ -3136,8 +3437,12 @@
     stage = "contact";
     // The top N of the ranking start ticked as Selects on the contact sheet.
     selectSet = {};
-    var need = Math.max(0, selectsTarget - lockedSelects.length);
-    for(var i=0;i<Math.min(need, ranked.length);i++) selectSet[ranked[i].id] = true;
+    if(dupesMode()){
+      ranked.forEach(function(it){ selectSet[it.id] = true; });
+    } else {
+      var need = Math.max(0, selectsTarget - lockedSelects.length);
+      for(var i=0;i<Math.min(need, ranked.length);i++) selectSet[ranked[i].id] = true;
+    }
     contactConfirmed = false;
     saveProgress();
     updateStats();
@@ -3183,6 +3488,7 @@
     return '<div class="ccard" data-cid="' + it.id + '">' + thumbImg(it) +
       '<div class="cmeta"><span class="crank">' + rankLabel + '</span>' +
       '<span class="cname">' + esc(it.name) + '</span>' + pairBadge(it) + flagsHTML(it) + badge +
+      (dupesMode() && e.dupe ? '<label><input type="checkbox" data-cid="' + it.id + '"> Swap in as batch winner</label>' : '') +
       '<span class="cgroup">' + group + '</span></div></div>';
   }
   function renderContactSection(group, entries, gridId, showbarId, countId){
@@ -3224,7 +3530,10 @@
     bar.innerHTML = barHtml;
   }
   function renderContact(){
-    $("contactSub").innerHTML = "Ranked order, <b>#1 first</b>. The top <b>" + selectsTarget + "</b> start ticked as Selects. Tick or untick to adjust — nothing is moved until you confirm.";
+    $("contactSub").innerHTML = dupesMode()
+      ? "<b>One winner per batch</b>, in capture-time order, all ticked as Selects. Untick a winner to drop it to Others, or expand Others and tick a runner-up to <b>swap it in</b> as its batch winner. Nothing is moved until you confirm."
+      : "Ranked order, <b>#1 first</b>. The top <b>" + selectsTarget + "</b> start ticked as Selects. Tick or untick to adjust — nothing is moved until you confirm.";
+    var rr = $("btnContactRerank"); if(rr) rr.textContent = dupesMode() ? "Start the batches over" : "Start the ranking over";
     var g = contactGroups();
     renderContactSection("Selects", g.Selects, "gridSelects", "showbarSelects", "countSelects");
     renderContactSection("Others", g.Others, "gridOthers", "showbarOthers", "countOthers");
@@ -3236,7 +3545,11 @@
     $("bodyRejects").classList.toggle("hidden", !contactExpanded.Rejects);
     $("toggleRejects").textContent = contactExpanded.Rejects ? "Collapse ▴" : "Expand ▾";
     $("toggleRejects").setAttribute("aria-expanded", contactExpanded.Rejects ? "true" : "false");
-    $("contactExtras").innerHTML = "";
+    var noWin = dupeBatchRecords.filter(function(r){ return r.noWinner; });
+    $("contactExtras").innerHTML = noWin.length
+      ? '<p class="cnote" style="color:var(--rejects);font-weight:700">⚠ ' + noWin.length + ' batch' + (noWin.length===1?"":"es") + ' ended with no winner (everything in ' + (noWin.length===1?"it":"them") + ' was rejected): batch ' + noWin.map(function(r){ return r.index+1; }).join(", ") + '. Those photos are in Rejects below.</p>'
+      : "";
+    $("contactExtras").classList.toggle("hidden", !noWin.length);
     renderPeopleStrip();
     applyPeopleFilter();
     updateContactBar();
@@ -3244,6 +3557,12 @@
   }
   function updateContactBar(){
     var n = selectCount(), bar = $("contactBar");
+    if(dupesMode()){
+      bar.classList.remove("warn");
+      bar.innerHTML = "<b>" + n + "</b> Selects — " + dupeBatchRecords.filter(function(r){return r.winner;}).length + " batch winner" + (dupeBatchRecords.filter(function(r){return r.winner;}).length===1?"":"s") +
+        " plus kept singletons, minus anything you unticked. Confirm when every family has its best shot.";
+      return;
+    }
     if(ranked.length <= selectsTarget){
       bar.classList.remove("warn");
       bar.innerHTML = "Only <b>" + ranked.length + "</b> photos in the ranking, so all of them are Selects — your target was <b>" + selectsTarget + "</b>.";
@@ -3263,7 +3582,9 @@
     stage = "done"; saveProgress();
     var counts = {Selects:0, Others:0, Rejects:0};
     sortedEntries().forEach(function(e){ counts[e.group]++; });
-    $("resultsSub").textContent = ranked.length + " pictures ranked in " + picks + " picks" +
+    $("resultsSub").textContent = dupesMode()
+      ? counts.Selects + " Selects (one best per batch + kept singletons), " + counts.Others + " Others, " + counts.Rejects + " Rejects."
+      : ranked.length + " pictures ranked in " + picks + " picks" +
       ". Selects target: top " + selectsTarget + " — " + counts.Selects + " Selects, " + counts.Others + " Others" +
       (rejected.length ? ", " + rejected.length + " rejected outright" : "") +
       (ranked.length ? ". #1 is your favourite." : ".");
@@ -3364,7 +3685,7 @@
       stats.batches.slice(0,5).forEach(function(b){
         if(!b.losers.length) return;
         var when = b.time ? new Date(b.time).toLocaleString() : "";
-        lines.push("  - Batch " + (b.index+1) + " — kept " + b.winner.name + (when ? " (" + when + ")" : "") + ": " + b.size + " shots, " + b.losers.length + " duplicate(s) set aside");
+        lines.push("  - Batch " + (b.index+1) + " — kept " + (b.winner ? b.winner.name : "(no winner)") + (when ? " (" + when + ")" : "") + ": " + b.size + " shots, " + b.losers.length + " duplicate(s) set aside");
       });
       var big = stats.batches.filter(function(b){ return b.size >= 4; });
       if(big.length) lines.push("Warning: " + big.length + (big.length===1 ? " angle/moment had" : " angles/moments had") + " 4 or more shots from the same angle — lots of duplicates there.");
@@ -3402,7 +3723,7 @@
       out += "\nduplicate_angle,shots,duplicates_set_aside,kept_file\n";
       stats.batches.slice(0,10).forEach(function(b){
         if(!b.losers.length) return;
-        out += '"Batch ' + (b.index+1) + '",' + b.size + "," + b.losers.length + ',"' + String(b.winner.name).replace(/"/g,'""') + '"\n';
+        out += '"Batch ' + (b.index+1) + '",' + b.size + "," + b.losers.length + ',"' + String(b.winner ? b.winner.name : "(no winner)").replace(/"/g,'""') + '"\n';
       });
     }
     return out;
@@ -3454,7 +3775,7 @@
       if(big.length){
         warnHtml += '<br><b>Warning — lots of shots from the same angle:</b><ul>' + big.slice(0,5).map(function(b){
           var when = b.time ? " · " + new Date(b.time).toLocaleString() : "";
-          return '<li>Batch ' + (b.index+1) + ' — kept <b>' + esc(b.winner.name) + '</b>' + esc(when) + ': ' + b.size + ' shots, ' + b.losers.length + ' duplicates set aside</li>';
+          return '<li>Batch ' + (b.index+1) + ' — kept <b>' + esc(b.winner ? b.winner.name : '(no winner — all rejected)') + '</b>' + esc(when) + ': ' + b.size + ' shots, ' + b.losers.length + ' duplicates set aside</li>';
         }).join("") + '</ul>';
       }
       warnHtml += '</div>';
@@ -3466,7 +3787,7 @@
     if(stats.batches.length && stats.batches.some(function(b){ return b.losers.length; })){
       $("dupeAngleList").innerHTML = stats.batches.filter(function(b){ return b.losers.length; }).slice(0,8).map(function(b){
         var when = b.time ? new Date(b.time).toLocaleString() : "";
-        return '<div class="reasonrow"><div class="rlabel">Batch ' + (b.index+1) + ' — kept ' + esc(b.winner.name) + '<small>' + esc(when ? when + " · " : "") + b.size + ' shots from this angle/moment</small></div><span class="rcount">' + b.losers.length + '</span><span class="rpct">duplicate' + (b.losers.length===1 ? "" : "s") + '</span></div>';
+        return '<div class="reasonrow"><div class="rlabel">Batch ' + (b.index+1) + ' — kept ' + esc(b.winner ? b.winner.name : '(no winner — all rejected)') + '<small>' + esc(when ? when + " · " : "") + b.size + ' shots from this angle/moment</small></div><span class="rcount">' + b.losers.length + '</span><span class="rpct">duplicate' + (b.losers.length===1 ? "" : "s") + '</span></div>';
       }).join("");
     } else {
       $("dupeAngleList").innerHTML = "";
@@ -3901,6 +4222,8 @@
   $("btnCullUndo").addEventListener("click", cullUndo);
   $("btnCullSkipAll").addEventListener("click", function(){ if(stage!=="cull") return; cullIdx = cullList.length; finishCullStage(); });
   $("btnTie").addEventListener("click", pickTie);
+  $("btnRejectBoth").addEventListener("click", rejectBoth);
+  $("btnDupeRejectBoth").addEventListener("click", dupeRejectBoth);
   $("btnUndo").addEventListener("click", undo);
   $("dupePickLeft").addEventListener("click", function(){ dupePick(dupeLeftItem); });
   $("dupePickRight").addEventListener("click", function(){ dupePick(dupeRightItem); });
@@ -3908,8 +4231,19 @@
   $("btnNotDupeRight").addEventListener("click", function(){ notDuplicate(dupeRightItem); });
   $("btnDupeTie").addEventListener("click", dupeTie);
   $("btnDupeUndo").addEventListener("click", dupeUndo);
+  $("btnDupeRejectLeft").addEventListener("click", function(){ dupeReject(dupeLeftItem); });
+  $("btnDupeRejectRight").addEventListener("click", function(){ dupeReject(dupeRightItem); });
+  $("btnMergeNextBatch").addEventListener("click", mergeNextBatch);
+  ["modeNormal","modeDupes"].forEach(function(id){
+    var r = $(id); if(r) r.addEventListener("change", function(){ mode = $("modeDupes").checked ? "dupes" : "normal"; syncModeUI(); });
+  });
+  var facesBox = $("aiFaces"); if(facesBox) facesBox.addEventListener("change", syncModeUI);
   $("btnConfirmSelects").addEventListener("click", confirmSelects);
-  $("btnContactRerank").addEventListener("click", function(){ startMainRanking(); window.scrollTo({top:0}); });
+  $("btnContactRerank").addEventListener("click", function(){
+    if(dupesMode()){ rejected = []; cullList = []; cullIdx = 0; cullRejected = []; if(dupeBatches.length) startDupeStage(); else startSingletonCull(); }
+    else startMainRanking();
+    window.scrollTo({top:0});
+  });
   $("toggleOthers").addEventListener("click", function(){ contactExpanded.Others = !contactExpanded.Others; renderContact(); });
   $("toggleRejects").addEventListener("click", function(){ contactExpanded.Rejects = !contactExpanded.Rejects; renderContact(); });
   $("contactSections").addEventListener("click", function(e){
@@ -3925,6 +4259,27 @@
     var id = cb.getAttribute("data-cid");
     var item = null;
     ranked.forEach(function(it){ if(String(it.id)===String(id)) item = it; });
+    if(!item && dupesMode() && cb.checked){
+      // Tick a runner-up in Others: swap it in as its batch winner.
+      var loser = dupeLosers.filter(function(it){ return String(it.id)===String(id); })[0];
+      if(loser){
+        var rec = dupeBatchRecords.filter(function(r){ return r.losers.indexOf(loser)>=0; })[0];
+        if(rec && rec.winner){
+          var oldWinner = rec.winner;
+          dupeLosers.splice(dupeLosers.indexOf(loser), 1);
+          dupeLosers.push(oldWinner);
+          oldWinner.dupeBatchIndex = rec.index; oldWinner.dupeWinnerName = loser.name;
+          rec.losers = rec.losers.filter(function(it){ return it!==loser; }).concat([oldWinner]);
+          rec.winner = loser;
+          var wi = dupeWinners.indexOf(oldWinner); if(wi>=0) dupeWinners[wi] = loser;
+          var ri2 = ranked.indexOf(oldWinner); if(ri2>=0) ranked[ri2] = loser;
+          delete selectSet[oldWinner.id];
+          selectSet[loser.id] = true;
+          saveProgress(); renderContact(); updateStats();
+          return;
+        }
+      }
+    }
     if(!item) return;
     if(cb.checked) selectSet[item.id] = true; else delete selectSet[item.id];
     saveProgress();
@@ -3934,10 +4289,15 @@
   $("btnUndoTop").addEventListener("click", function(){ if(stage==="dupe") dupeUndo(); else undo(); });
   $("btnRestartTop").addEventListener("click", function(){
     if(stage==="dupe"){ startDupeStage(); }
+    else if(dupesMode() && dupeBatches.length){ rejected = []; cullList = []; cullIdx = 0; cullRejected = []; startDupeStage(); }
     else if(pool.length){ startMainRanking(); }
     window.scrollTo({top:0});
   });
-  $("btnAgain").addEventListener("click", function(){ startMainRanking(); window.scrollTo({top:0,behavior:"smooth"}); });
+  $("btnAgain").addEventListener("click", function(){
+    if(dupesMode()){ rejected = []; cullList = []; cullIdx = 0; cullRejected = []; if(dupeBatches.length) startDupeStage(); else startSingletonCull(); }
+    else startMainRanking();
+    window.scrollTo({top:0,behavior:"smooth"});
+  });
   function newFolder(){
     loadToken++;
     setLoadStatus(null);
@@ -4007,6 +4367,8 @@
     if(!$("viewDupe").classList.contains("hidden")){
       if(e.key==="ArrowLeft"){ e.preventDefault(); dupePick(dupeLeftItem); }
       else if(e.key==="ArrowRight"){ e.preventDefault(); dupePick(dupeRightItem); }
+      else if(e.key==="ArrowUp"){ e.preventDefault(); dupeTie(); }
+      else if(e.key==="ArrowDown"){ e.preventDefault(); dupeRejectBoth(); }
       else if(e.key==="t"||e.key==="T"){ dupeTie(); }
       else if(e.key==="u"||e.key==="U"){ dupeUndo(); }
       return;
@@ -4014,6 +4376,8 @@
     if($("viewDuel").classList.contains("hidden")) return;
     if(e.key==="ArrowLeft"){ e.preventDefault(); pick(leftItem); }
     else if(e.key==="ArrowRight"){ e.preventDefault(); pick(rightItem); }
+    else if(e.key==="ArrowUp"){ e.preventDefault(); pickTie(); }
+    else if(e.key==="ArrowDown"){ e.preventDefault(); rejectBoth(); }
     else if(e.key==="t"||e.key==="T"){ pickTie(); }
     else if(e.key==="u"||e.key==="U"){ undo(); }
     else if(e.key==="a"||e.key==="A"){ rejectItem(leftItem); }
@@ -4389,6 +4753,7 @@
     updateJsonIndicatorIdle();
   })();
   aiLoadPrefs();
+  syncModeUI();
   renderResumeList();
   if(!FS_SUPPORTED) $("browserNotice").classList.add("show");
   show("empty");
