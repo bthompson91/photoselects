@@ -87,6 +87,13 @@
   .duel-head p{margin:0;color:var(--muted);font-size:14px}
   .duel-head p b{color:var(--text)}
   .arena{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  /* Duel/dupe stages: previews fill the full display width (each ~50vw),
+     no 1060px cap. Height capped so Reject/Lock stay reachable; contain,
+     never cropped/distorted. Other stages keep the readable column. */
+  body.wide-arena .wrap{max-width:none;padding-left:10px;padding-right:10px}
+  body.wide-arena .arena{gap:10px}
+  body.wide-arena .pick .imgwrap{aspect-ratio:auto;height:min(72vh,42vw)}
+  @media(max-width:520px){body.wide-arena .wrap{padding-left:6px;padding-right:6px}body.wide-arena .arena{gap:6px}body.wide-arena .pick .imgwrap{height:min(58vh,74vw)}}
   @media(max-width:520px){.arena{gap:9px}}
   .pick{appearance:none;border:2px solid var(--line);background:var(--surface);border-radius:20px;padding:0;cursor:pointer;overflow:hidden;text-align:left;font:inherit;color:var(--text);display:flex;flex-direction:column;transition:border-color .12s,transform .12s;box-shadow:var(--shadow)}
   .pick:hover{border-color:var(--accent);transform:translateY(-2px)}
@@ -1139,6 +1146,7 @@
 
   /* ---------- Views ---------- */
   function show(view){
+    document.body.classList.toggle("wide-arena", view==="duel" || view==="dupe");
     $("viewEmpty").classList.toggle("hidden", view!=="empty");
     $("viewDuel").classList.toggle("hidden", view!=="duel");
     $("viewDupe").classList.toggle("hidden", view!=="dupe");
