@@ -340,6 +340,7 @@
     <span class="pill" id="statTarget">Top 20 = Selects</span>
     <span class="pill dim" id="statPicks">0 picks</span>
     <span class="pill dim" id="statSaved" role="status">Not saved yet</span>
+    <span class="pill dim" id="statJsonSaved" role="status">JSON autosave: —</span>
     <span class="pill dim hidden" id="statSkipped"></span>
     <span class="spacer"></span>
     <button class="btn small ghost" id="btnUndoTop" type="button">↩ Undo</button>
@@ -381,14 +382,14 @@
       <button class="btn primary small" id="btnResume" type="button">Resume ranking</button>
       <button class="btn small" id="btnDiscardSave" type="button">Start fresh — discard save</button>
     </div>
-    <p style="margin-top:10px;font-size:12.5px">Saved in this browser only, keyed to this folder's file list. Nothing is uploaded; if the folder changes, the save won't match.</p>
+    <p style="margin-top:10px;font-size:12.5px">Saved in this browser, and — when folder write access is granted — as <b>photoselects-session.json</b> in the folder itself. Filenames and decisions only, nothing uploaded.</p>
   </div>
 
   <!-- EMPTY STATE -->
   <section id="viewEmpty">
     <div class="resume-bar" id="resumeListBar" role="status">
       <h3>Resume folder</h3>
-      <p>Saved sessions found in this browser. Pick one and re-select that folder (or one click if the folder permission is still held) — your decisions come back exactly where you left off.</p>
+      <p>Saved sessions found in this browser. Pick one and re-select that folder (or one click if the folder permission is still held) — your decisions come back exactly where you left off. If the folder contains a <b>photoselects-session.json</b> autosave, loading that folder offers it here too.</p>
       <div id="resumeList"></div>
       <div style="margin-top:10px;display:flex;gap:9px;flex-wrap:wrap;align-items:center">
         <button class="btn small" id="btnImportSession" type="button">Import session backup (.json)</button>
@@ -411,6 +412,10 @@
             <option value="300">5 minutes</option>
           </select>
         </div>
+      </div>
+      <div class="field">
+        <label for="chkJsonAutosave">Folder JSON autosave</label>
+        <div class="row"><input type="checkbox" id="chkJsonAutosave" checked> <span>Also write <b>photoselects-session.json</b> into the picked folder as you go (Chrome/Edge, needs folder write access). Browser save stays on either way. The JSON holds filenames + decisions only and stays in your folder.</span></div>
       </div>
       <p class="hint">Set these before you load a folder. The top photos in your final ranking — up to the target — become Selects; the rest go to Others, and anything you reject goes to Rejects.</p>
     </div>
@@ -449,7 +454,7 @@
     </div>
     <div class="steps">
       <div class="step"><div class="n">STEP 1</div><h3>Set your Selects target, then pick a folder</h3><p>Any folder of JPG, PNG, WebP, GIF or SVG images — camera RAW too, ranked by its embedded JPEG preview. RAW+JPG pairs with the same name show as one photo (the JPG) and both files move together. Subfolders included. Files with no preview are left out unless you choose to convert them.</p></div>
-      <div class="step"><div class="n">STEP 2</div><h3>Quality filter, duplicates, single-photo cull, then the Top-K duels</h3><p><b>Quality filter</b> — seriously flagged photos (closed eyes, bad focus, severe exposure) wait in a review pile; pull any back, or they go to Others.<br><b>Duplicates</b> — same-angle batches go head-to-head; only the best of each angle goes forward.<br><b>Single-photo cull</b> — one at a time: swipe right / Keep (→) to keep, swipe left / Reject (←) to reject.<br><b>Duels</b> — Top-K: knockout pairs down to 2× your target (losers to Others for now), merge-sort only those survivors, then a wildcard rescue for photos beaten only by a top-10 winner. Seeded strongest vs weakest. Progress saves in this browser — close the tab and resume anytime.</p></div>
+      <div class="step"><div class="n">STEP 2</div><h3>Quality filter, duplicates, single-photo cull, then the Top-K duels</h3><p><b>Quality filter</b> — seriously flagged photos (closed eyes, bad focus, severe exposure) wait in a review pile; pull any back, or they go to Others.<br><b>Duplicates</b> — same-angle batches go head-to-head; only the best of each angle goes forward.<br><b>Single-photo cull</b> — one at a time: swipe right / Keep (→) to keep, swipe left / Reject (←) to reject.<br><b>Duels</b> — Top-K: knockout pairs down to 2× your target (losers to Others for now), merge-sort only those survivors, then a wildcard rescue for photos beaten only by a top-10 winner. Seeded strongest vs weakest. Progress saves in this browser and, with folder write access, to photoselects-session.json in the folder — close the tab and resume anytime.</p></div>
       <div class="step"><div class="n">STEP 3</div><h3>Check the contact sheet, then sort</h3><p>Review the ranked contact sheet — Selects fully shown, Others and Rejects collapsed. Tick or untick to adjust, then confirm to sort into Selects / Others / Rejects folders.</p></div>
     </div>
   </section>
@@ -1173,7 +1178,7 @@
     }catch(e){}
     var people = [];
     try{ people = (ai.people||[]).map(function(p){ return { name:p.name, paths:Object.keys(p.itemIds).map(function(id){ var it=items[+id]; return it?it.path:null; }).filter(Boolean) }; }); }catch(e){}
-    return { v:3, key:sessionKey, savedAt:Date.now(), stage:stage, picks:picks,
+    return { v:3, app:"Photo Selects", appVersion:"2026-12-26", completed:false, key:sessionKey, savedAt:Date.now(), stage:stage, picks:picks,
       selectsTarget:selectsTarget, dupeWindowSec:dupeWindowSec,
       folderName:sourceDirName||((items[0]&&items[0].path.indexOf("/")>0)?items[0].path.split("/")[0]:""), photoCount:items.length, fileCount:files.length, pct:stagePct(), files:files,
       ranked:pathsOf(ranked), rejected:pathsOf(rejected), locked:pathsOf(lockedSelects),
@@ -1202,7 +1207,7 @@
   }
   function doSave(){
     saveDirty = false;
-    if(!sessionKey || !items.length || stage==="idle") return;
+    if(sessionCompleted || !sessionKey || !items.length || stage==="idle") return;
     var data;
     try{ data = buildSaveData(); }catch(e){ setSavedIndicator("⚠ Save failed — keep this tab open", true); return; }
     var rec = { key:sessionKey, data:data, dirHandle:sourceDirHandle||null };
@@ -1217,21 +1222,157 @@
       }
     });
   }
+  /* ---------- Folder JSON autosave (extra safety layer) ----------
+     IndexedDB above stays primary. When the folder was picked with write
+     access (Chrome/Edge), the same session is also written to
+     photoselects-session.json in that folder, debounced ~1.2s after each
+     decision, flushed on tab hide. Survives browser-profile loss and can
+     be imported / auto-offered when the folder is loaded again. Filenames
+     + decisions only; never uploaded. On sort completion the file is kept
+     but marked completed so it doesn't resurrect as a resume offer. */
+  var SESSION_JSON = "photoselects-session.json";
+  var jsonTimer = null, jsonDirty = false, jsonWriteChain = Promise.resolve();
+  var jsonDirHandle = null;        // handle the session json belongs to
+  var jsonDeniedFor = null;        // handle write permission was refused for (don't re-prompt)
+  var jsonAskedFor = null;         // handle we already requested permission for once
+  var sessionCompleted = false;    // sort finished: stop autosaving over the completed mark
+  var lastJsonStage = "";
+  function jsonAutosaveEnabled(){
+    var c = $("chkJsonAutosave");
+    return !c || c.checked;
+  }
+  function setJsonIndicator(txt, bad){
+    var el = $("statJsonSaved"); if(!el) return;
+    el.textContent = txt;
+    el.style.color = bad ? "#e5484d" : "";
+    el.style.fontWeight = bad ? "700" : "";
+  }
+  function updateJsonIndicatorIdle(){
+    if(!jsonAutosaveEnabled()){ setJsonIndicator("JSON autosave: off"); return; }
+    if(typeof FS_SUPPORTED!=="undefined" && !FS_SUPPORTED){ setJsonIndicator("JSON autosave: unavailable in this browser"); return; }
+    if(!sourceDirHandle){ setJsonIndicator("JSON autosave: unavailable (no folder write access)"); return; }
+    if(jsonDeniedFor && jsonDeniedFor===sourceDirHandle){ setJsonIndicator("⚠ JSON autosave: folder write access denied — browser save still on", true); return; }
+    setJsonIndicator("JSON autosave: on (" + SESSION_JSON + ")");
+  }
+  function validSessionData(d){
+    return !!(d && typeof d==="object" && typeof d.stage==="string" && (d.ranked||d.cullList||d.pool||d.files));
+  }
+  function sessionMatchesCurrent(d){
+    if(!validSessionData(d) || d.completed) return false;
+    if(d.key && sessionKey && d.key===sessionKey) return true;
+    if(d.files && d.files.length && items.length){
+      var cur = {};
+      items.forEach(function(it){ cur[it.path]=1; (it.paired||[]).forEach(function(pf){ cur[pf.path]=1; }); });
+      var hit = d.files.filter(function(f){ return cur[f.path]; }).length;
+      return hit >= Math.max(2, Math.ceil(d.files.length*0.8));
+    }
+    return false;
+  }
+  async function readFolderSessionJson(handle){
+    if(!handle || !handle.getFileHandle) return null;
+    try{
+      var fh = await handle.getFileHandle(SESSION_JSON);
+      var f = await fh.getFile();
+      var d = JSON.parse(await f.text());
+      return validSessionData(d) ? d : null;
+    }catch(e){ return null; }
+  }
+  async function ensureJsonWritePermission(handle){
+    if(!handle) return false;
+    try{
+      var opts = { mode:"readwrite" };
+      var perm = handle.queryPermission ? await handle.queryPermission(opts) : "granted";
+      if(perm === "granted") return true;
+      if(perm === "prompt" && jsonAskedFor !== handle && handle.requestPermission){
+        jsonAskedFor = handle;
+        perm = await handle.requestPermission(opts);
+        if(perm === "granted") return true;
+      }
+      jsonDeniedFor = handle;
+      return false;
+    }catch(e){ jsonDeniedFor = handle; return false; }
+  }
+  function enqueueJsonWrite(handle, data){
+    jsonWriteChain = jsonWriteChain.then(async function(){
+      var text = JSON.stringify(data, null, 1);
+      // Atomic-ish: write temp, rename over the real file where supported.
+      var tmpName = SESSION_JSON + ".tmp";
+      var tmp = await handle.getFileHandle(tmpName, { create:true });
+      var w = await tmp.createWritable();
+      await w.write(text); await w.close();
+      if(typeof tmp.move === "function"){
+        try{ await tmp.move(handle, SESSION_JSON); return; }catch(e){ /* fall through to direct write */ }
+      }
+      var fh = await handle.getFileHandle(SESSION_JSON, { create:true });
+      var w2 = await fh.createWritable();
+      await w2.write(text); await w2.close();
+      try{ await handle.removeEntry(tmpName); }catch(e){}
+    });
+    return jsonWriteChain;
+  }
+  async function doJsonSave(){
+    jsonDirty = false;
+    if(sessionCompleted || !jsonAutosaveEnabled() || !sessionKey || !items.length || stage==="idle") return;
+    if(!sourceDirHandle){ updateJsonIndicatorIdle(); return; }
+    if(jsonDeniedFor === sourceDirHandle){ updateJsonIndicatorIdle(); return; }
+    var data;
+    try{ data = buildSaveData(); }catch(e){ return; }
+    setJsonIndicator("Saving JSON…");
+    if(!(await ensureJsonWritePermission(sourceDirHandle))){ updateJsonIndicatorIdle(); return; }
+    try{
+      await enqueueJsonWrite(sourceDirHandle, data);
+      jsonDirHandle = sourceDirHandle;
+      setJsonIndicator("JSON saved " + new Date(data.savedAt).toLocaleTimeString());
+    }catch(e){
+      setJsonIndicator("⚠ JSON save failed (" + ((e && e.name) || "error") + ") — browser save still on", true);
+    }
+  }
+  function scheduleJsonSave(){
+    if(sessionCompleted || !jsonAutosaveEnabled()) return;
+    jsonDirty = true;
+    if(jsonTimer) clearTimeout(jsonTimer);
+    var delay = (stage !== lastJsonStage) ? 60 : 1200; // flush fast on stage change
+    lastJsonStage = stage;
+    jsonTimer = setTimeout(doJsonSave, delay);
+  }
+  function flushJsonSave(){ if(jsonDirty){ if(jsonTimer) clearTimeout(jsonTimer); doJsonSave(); } }
+  function markFolderSessionCompleted(handle, data){
+    if(!handle || !data) return Promise.resolve();
+    var done = {};
+    Object.keys(data).forEach(function(k){ done[k] = data[k]; });
+    done.completed = true; done.completedAt = Date.now();
+    return enqueueJsonWrite(handle, done).catch(function(){});
+  }
   function saveProgress(){
-    if(!sessionKey || !items.length || stage==="idle") return;
+    if(sessionCompleted || !sessionKey || !items.length || stage==="idle") return;
     if(pendingResume && !awaitingResume) return; // don't clobber an unclaimed save
     saveDirty = true;
     if(saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(doSave, 300);
+    scheduleJsonSave();
   }
-  function flushSave(){ if(saveDirty){ if(saveTimer) clearTimeout(saveTimer); doSave(); } }
+  function flushSave(){
+    if(saveDirty){ if(saveTimer) clearTimeout(saveTimer); doSave(); }
+    flushJsonSave();
+  }
   document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="hidden") flushSave(); });
   window.addEventListener("pagehide", flushSave);
+  window.addEventListener("beforeunload", flushSave);
   function deleteSave(key){
     try{ localStorage.removeItem(key); }catch(e){}
     return idbTx("readwrite", function(store){ return store.delete(key); }).catch(function(){});
   }
-  function clearSave(){
+  function clearSave(completed){
+    if(saveTimer) clearTimeout(saveTimer);
+    if(jsonTimer) clearTimeout(jsonTimer);
+    saveDirty = false; jsonDirty = false;
+    // Mark the folder JSON completed (kept, not deleted) so a finished or
+    // discarded session doesn't resurrect; a fresh run overwrites it.
+    var handle = jsonDirHandle; // only mark a json we actually wrote/found
+    var data = null;
+    try{ data = (items.length && sessionKey) ? buildSaveData() : pendingResume; }catch(e){}
+    if(handle && data && jsonAutosaveEnabled()) markFolderSessionCompleted(handle, data);
+    if(completed) sessionCompleted = true;
     if(sessionKey) deleteSave(sessionKey);
     var rb=$("resumeBar"); if(rb) rb.classList.remove("show");
     pendingResume=null; awaitingResume=null;
@@ -1286,7 +1427,7 @@
       list.querySelectorAll("[data-discard]").forEach(function(btn){
         btn.addEventListener("click", function(){
           var r = saves[+btn.getAttribute("data-discard")];
-          if(window.confirm("Discard this saved session? The decisions in it will be lost.")) deleteSave(r.key).then(renderResumeList);
+          if(window.confirm("Discard this saved session? The decisions in it will be lost.")){ if(r.dirHandle) markFolderSessionCompleted(r.dirHandle, r.data); deleteSave(r.key).then(renderResumeList); }
         });
       });
     });
@@ -1312,26 +1453,41 @@
     setLoadStatus("Re-select the folder for this saved session — <b>" + esc(rec.data.folderName || "the same folder as before") + "</b> — and your decisions will be restored.");
     pickFolder();
   }
-  function loadSaveForCurrent(){
+  async function loadSaveForCurrent(){
     pendingResume = null;
-    if(awaitingResume){ pendingResume = awaitingResume.data; return; }
-    if(!sessionKey) return;
-    // Exact-folder save found after a normal folder pick: offer it.
-    listSaves().then(function(saves){
-      var hit = saves.filter(function(r){ return r.key===sessionKey; })[0];
-      if(!hit) return;
-      pendingResume = hit.data;
-      var rb = $("resumeBar");
-      if(rb){
-        $("resumeText").textContent = "Saved " + (hit.data.savedAt ? new Date(hit.data.savedAt).toLocaleString() : "earlier") +
-          " — " + stageLabel(hit.data) + ", " + (hit.data.picks||0) + " picks, " +
-          ((hit.data.culled||[]).length) + " cull rejects, " + ((hit.data.locked||[]).length) + " locked Selects.";
-        rb.classList.add("show");
-      }
-    });
+    sessionCompleted = false;
+    updateJsonIndicatorIdle();
+    if(!sessionKey){ if(awaitingResume) pendingResume = awaitingResume.data; return; }
+    // Browser save + folder JSON autosave: newest matching one wins.
+    var folderData = sourceDirHandle ? await readFolderSessionJson(sourceDirHandle) : null;
+    if(folderData && !sessionMatchesCurrent(folderData)) folderData = null;
+    if(folderData) jsonDirHandle = sourceDirHandle;
+    if(awaitingResume){
+      if(folderData && (folderData.savedAt||0) > (awaitingResume.data.savedAt||0))
+        awaitingResume = { key:folderData.key||sessionKey, data:folderData, dirHandle:sourceDirHandle, fromFolderJson:true };
+      pendingResume = awaitingResume.data;
+      return;
+    }
+    var saves = await listSaves();
+    var hit = saves.filter(function(r){ return r.key===sessionKey && r.data && !r.data.completed; })[0];
+    var best = null, fromJson = false;
+    if(hit) best = hit.data;
+    if(folderData && (!best || (folderData.savedAt||0) > (best.savedAt||0))){ best = folderData; fromJson = true; }
+    if(!best) return;
+    pendingResume = best;
+    var rb = $("resumeBar");
+    if(rb){
+      $("resumeText").textContent = "Saved " + (best.savedAt ? new Date(best.savedAt).toLocaleString() : "earlier") +
+        (fromJson ? " (from " + SESSION_JSON + " in this folder)" : " (in this browser)") +
+        " — " + stageLabel(best) + ", " + (best.picks||0) + " picks, " +
+        ((best.culled||[]).length) + " cull rejects, " + ((best.locked||[]).length) + " locked Selects.";
+      rb.classList.add("show");
+    }
   }
   function applyResume(){
     var d = pendingResume; if(!d) return;
+    sessionCompleted = false;
+    updateJsonIndicatorIdle();
     var rb=$("resumeBar"); if(rb) rb.classList.remove("show");
     // Missing / extra report against the saved file list.
     resumeReport = "";
@@ -1755,7 +1911,7 @@
     });
     sessionKey = computeSessionKey(built);
     lockedSelects = []; filteredOut = []; preloadCache = {}; preloadOrder = [];
-    loadSaveForCurrent();
+    await loadSaveForCurrent();
     if(built.length===1){
       // One usable picture plus un-previewable RAW files: hold here and let
       // the conversion offer below decide whether a ranking can start.
@@ -1812,15 +1968,23 @@
     clearError();
     if(window.showDirectoryPicker){
       try{
-        var dir = await window.showDirectoryPicker();
+        var dir;
+        try{
+          dir = await window.showDirectoryPicker(jsonAutosaveEnabled() ? { mode:"readwrite" } : undefined);
+        }catch(e1){
+          if(e1 && e1.name==="AbortError") throw e1;
+          dir = await window.showDirectoryPicker();
+        }
         sourceDirHandle = dir;
         sourceDirName = dir.name || "";
+        if(jsonDeniedFor && jsonDeniedFor!==dir) jsonDeniedFor = null;
         var out = [];
         await walkDir(dir, "", out);
         setItems(out);
       }catch(e){
         if(e && e.name==="AbortError") return;
         // fall through to legacy input
+        sourceDirHandle = null; sourceDirName = "";
         $("inputFolder").click();
       }
     } else {
@@ -1857,6 +2021,7 @@
     } else done();
   }
   function handleDrop(dt){
+    sourceDirHandle = null; sourceDirName = "";
     var entries = [];
     if(dt.items){
       for(var i=0;i<dt.items.length;i++){
@@ -3324,7 +3489,7 @@
       }
       var msg = "Done — " + moved + " moved" + (copiedOnly ? ", " + copiedOnly + " copied (the original couldn't be removed, e.g. it was loaded as an individual file rather than from a folder, so a copy was left in its group folder and the original is untouched)" : "") + (failed ? ", " + failed + " failed (" + failedNames.slice(0,4).join(", ") + (failedNames.length>4 ? "…" : "") + ")" : "") + ". Files are in the Selects, Rejects and Others folders inside “" + (destRoot.name || "the picked folder") + "”.";
       sortBusy = false; renderSortPanel(); setSortStatus(msg);
-      if(moved + copiedOnly > 0 && !failed){ clearSave(); }
+      if(moved + copiedOnly > 0 && !failed){ clearSave(true); }
       if(moved + copiedOnly > 0){ showSuccess({ kind:"folders", moved:moved + copiedOnly, copied:copiedOnly, failed:failed, total:totalFiles, destName:(destRoot.name || "the picked folder") }); }
     }catch(e){
       sortBusy = false; renderSortPanel();
@@ -3402,7 +3567,7 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
       sortBusy = false; renderSortPanel();
-      clearSave();
+      clearSave(true);
       setSortStatus("ZIP downloaded — inside it are Selects, Rejects and Others folders with the files sorted into them, under their original filenames.");
       showSuccess({ kind:"zip", moved:totalFileCount(sortedEntries().map(function(e){return e.item;})), copied:0, failed:0, total:totalFileCount(sortedEntries().map(function(e){return e.item;})), destName:"sorted-by-group.zip" });
     }catch(e){
@@ -3610,8 +3775,8 @@
   /* ---------- Events ---------- */
   $("btnFolder").addEventListener("click", pickFolder);
   $("btnFiles").addEventListener("click", function(){ $("inputFiles").click(); });
-  $("inputFolder").addEventListener("change", function(){ setItems(Array.prototype.slice.call(this.files||[])); this.value=""; });
-  $("inputFiles").addEventListener("change", function(){ setItems(Array.prototype.slice.call(this.files||[])); this.value=""; });
+  $("inputFolder").addEventListener("change", function(){ sourceDirHandle=null; sourceDirName=""; setItems(Array.prototype.slice.call(this.files||[])); this.value=""; });
+  $("inputFiles").addEventListener("change", function(){ sourceDirHandle=null; sourceDirName=""; setItems(Array.prototype.slice.call(this.files||[])); this.value=""; });
 
   var dz = $("dropzone");
   ["dragenter","dragover"].forEach(function(ev){ dz.addEventListener(ev, function(e){ e.preventDefault(); dz.classList.add("drag"); }); });
@@ -3692,7 +3857,7 @@
     selectSet={}; contactConfirmed=false;
     aiReset();
     analysisQueue.length = 0;
-    sourceDirHandle=null; sourceDirName=""; sortBusy=false;
+    sourceDirHandle=null; sourceDirName=""; sortBusy=false; sessionCompleted=false; jsonDirHandle=null; jsonDirty=false; if(jsonTimer) clearTimeout(jsonTimer); updateJsonIndicatorIdle();
     failedRaws=[]; fallbackDismissed=false; fallbackBusy=false; fallbackAttempted=false; fallbackNote="";
     show("empty"); updateStats(); renderResumeList(); window.scrollTo({top:0});
   }
@@ -4098,7 +4263,8 @@
     if(!f) return;
     f.text().then(function(txt){
       var d = JSON.parse(txt);
-      if(!d || typeof d!=="object" || !d.stage || !(d.ranked||d.cullList||d.pool)) throw new Error("not a Photo Selects session");
+      if(!validSessionData(d)) throw new Error("not a Photo Selects session");
+      if(d.completed) throw new Error("that session is marked completed");
       var key = d.key || ("photoselects:v2:imported:" + (d.photoCount|| (d.ranked||[]).length));
       var rec = { key:key, data:d, dirHandle:null };
       idbTx("readwrite", function(store){ return store.put(rec); }).catch(function(){
@@ -4106,6 +4272,19 @@
       }).then(function(){ renderResumeList(); startResume(rec); });
     }).catch(function(e){ showError("That file isn't a readable Photo Selects session backup (" + (e.message||e) + "). Nothing was changed."); });
   });
+  (function(){
+    var c = $("chkJsonAutosave");
+    if(c){
+      try{ if(localStorage.getItem("photoselects-json-autosave")==="off") c.checked = false; }catch(e){}
+      c.addEventListener("change", function(){
+        try{ localStorage.setItem("photoselects-json-autosave", c.checked ? "on" : "off"); }catch(e){}
+        if(c.checked){ jsonDeniedFor = null; jsonAskedFor = null; }
+        updateJsonIndicatorIdle();
+        if(c.checked && sourceDirHandle && items.length) scheduleJsonSave();
+      });
+    }
+    updateJsonIndicatorIdle();
+  })();
   aiLoadPrefs();
   renderResumeList();
   if(!FS_SUPPORTED) $("browserNotice").classList.add("show");

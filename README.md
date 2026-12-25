@@ -19,8 +19,13 @@ https://bthompson91.github.io/photoselects/
 5. **Contact sheet, then sort** — check Selects, then sort into
    Selects / Others / Rejects folders (Chrome/Edge) or download a ZIP.
 
-Camera RAW is ranked by its embedded JPEG preview. RAW+JPG pairs with the same filename in the same folder show as one photo (the JPG, badged RAW+JPG) and both files move together when sorted or zipped. Progress saves in the
-browser, keyed to the folder.
+Camera RAW is ranked by its embedded JPEG preview. RAW+JPG pairs with the same filename in the same folder show as one photo (the JPG, badged RAW+JPG) and both files move together when sorted or zipped. Progress saves in the browser (IndexedDB) after every decision, keyed to the
+folder. With folder write access (Chrome/Edge, on by default, toggle on the
+start screen) it also autosaves `photoselects-session.json` into the folder
+itself — filenames and decisions only, stays in your folder, nothing
+uploaded. Loading a folder containing that file offers to resume from it,
+so a session survives a browser crash or profile loss. After sorting, the
+file is kept but marked completed so it doesn't offer to resume again.
 
 ## Optional AI helpers (off by default)
 
