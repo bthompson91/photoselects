@@ -121,6 +121,9 @@
   @media(max-width:520px){.arena{gap:9px}}
   .pick{appearance:none;border:2px solid var(--line);background:var(--surface);border-radius:20px;padding:0;cursor:pointer;overflow:hidden;text-align:left;font:inherit;color:var(--text);display:flex;flex-direction:column;transition:border-color .12s,transform .12s;box-shadow:var(--shadow)}
   .pick:hover{border-color:var(--accent);transform:translateY(-2px)}
+  .pick.picked-win{border-color:var(--select);box-shadow:0 0 0 4px var(--select)}
+  .pick.picked-lose{border-color:var(--rejects);box-shadow:0 0 0 4px var(--rejects)}
+  .pick.picked-lose img{filter:grayscale(1)}
   .pick:active{transform:scale(.99)}
   .pick .imgwrap{background:var(--surface2);aspect-ratio:4/3.4;display:flex;align-items:center;justify-content:center;overflow:hidden;width:100%}
   @media(max-width:520px){.pick .imgwrap{aspect-ratio:3/3.6}}
@@ -232,6 +235,14 @@
   .sortpanel .row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
   .sortpanel .status{font-size:13.5px;font-weight:600;margin-top:10px;min-height:18px}
   .sortpanel .status:empty{margin-top:0;min-height:0}
+  .sortprogress{margin-top:12px}
+  .sortprogress .sp-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:13.5px;font-weight:700}
+  .sortprogress .sp-pct{margin-left:auto;font-family:"JetBrains Mono",monospace;font-size:18px}
+  .sortprogress .sp-track{height:14px;background:var(--surface2);border-radius:999px;overflow:hidden;margin:8px 0 6px}
+  .sortprogress .sp-track i{display:block;height:100%;width:0%;background:var(--accent);border-radius:999px;transition:width .2s ease}
+  .sortprogress.failed .sp-track i{background:var(--rejects)}
+  .sortprogress .sp-detail{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media (prefers-reduced-motion:reduce){.sortprogress .sp-track i{transition:none}}
 
   /* Setup panel (selects target + duplicate window) */
   .setup{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:0 0 14px;display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;text-align:left}
@@ -725,6 +736,11 @@
         <button class="btn primary" id="btnSortFolders" type="button">Sort into Selects / Rejects / Others folders</button>
         <button class="btn" id="btnZip" type="button">Download ZIP with sorted folders</button>
       </div>
+      <div class="sortprogress hidden" id="sortProgress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Sorting progress">
+        <div class="sp-head"><span id="sortProgressLabel">Sorting…</span><span class="sp-pct" id="sortProgressPct">0%</span></div>
+        <div class="sp-track"><i id="sortProgressFill"></i></div>
+        <div class="sp-detail" id="sortProgressDetail" aria-live="polite"></div>
+      </div>
       <p class="status" id="sortStatus" role="status"></p>
     </div>
   </section>
@@ -1091,8 +1107,31 @@
     }catch(e){}
   }
   function clearThumbCache(){
-    thumbCache={};
+    Object.keys(thumbCache).forEach(function(k){ try{ URL.revokeObjectURL(thumbCache[k]); }catch(e){} });
+    thumbCache={}; thumbQueue=[];
     return idbTx("readwrite", function(store){ return store.clear(); }, "thumbs");
+  }
+  /* Cache belongs to ONE folder/session identity (sessionKey = hash of
+     the file list, not the folder name). Loading a different folder
+     trashes the cache so stale thumbs never serve and it can't grow
+     across folders; reloading/resuming the same folder keeps it.
+     Owner is kept in localStorage; unknown/legacy owner = clear once.
+     Session saves/resume list are untouched - thumbs only. */
+  var THUMB_OWNER_KEY = "photoselects:thumb-owner";
+  async function ensureThumbCacheForFolder(key){
+    if(!key) return false;
+    var owner = null;
+    try{ owner = localStorage.getItem(THUMB_OWNER_KEY); }catch(e){}
+    if(owner === key) return false;
+    var had = 0;
+    try{ had = (await thumbCacheStats()).count; }catch(e){}
+    try{ await clearThumbCache(); }catch(e){}
+    try{ localStorage.setItem(THUMB_OWNER_KEY, key); }catch(e){}
+    if(had > 0){
+      var info = $("thumbCacheInfo");
+      if(info) info.textContent = "Thumbnail cache cleared for new folder (" + had + " old thumbs trashed). Thumbs for this folder will cache as you go.";
+    }
+    return had > 0;
   }
   function thumbCacheStats(){
     return idbTx("readonly", function(store){ return store.getAll(); }, "thumbs").then(function(all){
@@ -1136,7 +1175,7 @@
     var key = thumbKey(it);
     try{
       var hit = await thumbDbGet(key);
-      if(hit && hit.blob) return URL.createObjectURL(hit.blob);
+      if(hit && hit.blob && (!hit.folder || hit.folder===sessionKey)) return URL.createObjectURL(hit.blob);
     }catch(e){}
     var blob = await makeThumbBlob(it);
     if(blob){ thumbDbPut(key, blob); maybeEvictThumbs(); return URL.createObjectURL(blob); }
@@ -2060,6 +2099,11 @@
     });
     sessionKey = computeSessionKey(built);
     lockedSelects = []; filteredOut = []; preloadCache = {}; preloadOrder = [];
+    // In-memory thumbs are keyed by item id, which restarts per load -
+    // never let a previous folder's thumbs serve by id.
+    Object.keys(thumbCache).forEach(function(k){ try{ URL.revokeObjectURL(thumbCache[k]); }catch(e){} });
+    thumbCache = {}; thumbQueue = [];
+    await ensureThumbCacheForFolder(sessionKey);
     await loadSaveForCurrent();
     if(built.length===1){
       // One usable picture plus un-previewable RAW files: hold here and let
@@ -3831,6 +3875,18 @@
     $("btnZip").disabled = sortBusy;
   }
   function setSortStatus(msg){ $("sortStatus").textContent = msg; }
+  function setSortProgress(done, total, label, detail, failed){
+    var bar = $("sortProgress"); if(!bar) return;
+    bar.classList.remove("hidden");
+    bar.classList.toggle("failed", !!failed);
+    var pct = total > 0 ? Math.min(100, Math.round(100 * done / total)) : 0;
+    bar.setAttribute("aria-valuenow", pct);
+    $("sortProgressLabel").textContent = label;
+    $("sortProgressPct").textContent = pct + "%";
+    $("sortProgressFill").style.width = pct + "%";
+    $("sortProgressDetail").textContent = detail || "";
+  }
+  function hideSortProgress(){ var bar = $("sortProgress"); if(bar) bar.classList.add("hidden"); }
   async function ensureReadWrite(handle){
     try{
       var opts = { mode:"readwrite" };
@@ -3887,6 +3943,8 @@
           return "copied";
         }catch(e){ return "failed"; }
       }
+      setSortProgress(0, totalFiles, "Moving 0 of " + totalFiles + " files", "Starting…");
+      setSortStatus("");
       for(var i=0; i<entries.length; i++){
         var it = entries[i].item;
         var group = entries[i].group;
@@ -3894,20 +3952,22 @@
         var recs = [{ name:it.name, file:it.file, fileHandle:it.fileHandle, parentHandle:it.parentHandle, primary:true }]
           .concat(pairedFiles(it));
         for(var r=0; r<recs.length; r++){
-          fileIdx++;
-          setSortStatus("Sorting " + fileIdx + " of " + totalFiles + " files — " + recs[r].name + " → " + group + "/");
-          await new Promise(function(res){ setTimeout(res, 20); });
+          setSortProgress(fileIdx, totalFiles, "Moving " + (fileIdx+1) + " of " + totalFiles + " files", recs[r].name + " → " + group + "/" + (failed ? " · " + failed + " failed so far" : ""), failed>0);
+          await new Promise(function(res){ setTimeout(res, 0); });
           var result = await moveOne(recs[r], tierDir);
+          fileIdx++;
           if(recs[r].primary){ it.parentHandle = recs[r].parentHandle; it.fileHandle = recs[r].fileHandle; }
           if(result==="moved") moved++;
           else if(result==="copied") copiedOnly++;
           else { failed++; failedNames.push(recs[r].name); }
+          setSortProgress(fileIdx, totalFiles, "Moving " + fileIdx + " of " + totalFiles + " files", recs[r].name + " → " + group + "/" + (failed ? " · " + failed + " failed so far" : ""), failed>0);
         }
       }
-      var msg = "Done — " + moved + " moved" + (copiedOnly ? ", " + copiedOnly + " copied (the original couldn't be removed, e.g. it was loaded as an individual file rather than from a folder, so a copy was left in its group folder and the original is untouched)" : "") + (failed ? ", " + failed + " failed (" + failedNames.slice(0,4).join(", ") + (failedNames.length>4 ? "…" : "") + ")" : "") + ". Files are in the Selects, Rejects and Others folders inside “" + (destRoot.name || "the picked folder") + "”.";
+      var msg = (failed ? "Finished with problems — " : "Done — ") + moved + " moved" + (copiedOnly ? ", " + copiedOnly + " copied (the original couldn't be removed, e.g. it was loaded as an individual file rather than from a folder, so a copy was left in its group folder and the original is untouched)" : "") + (failed ? ", " + failed + " FAILED (" + failedNames.slice(0,8).join(", ") + (failedNames.length>8 ? "… and " + (failedNames.length-8) + " more" : "") + "). Those files were not moved — check them and sort again" : "") + ". Files are in the Selects, Rejects and Others folders inside “" + (destRoot.name || "the picked folder") + "”.";
       sortBusy = false; renderSortPanel(); setSortStatus(msg);
+      setSortProgress(totalFiles, totalFiles, failed ? ("Sorting finished — " + failed + " of " + totalFiles + " files failed") : ("Moved " + totalFiles + " of " + totalFiles + " files"), failed ? ("Failed: " + failedNames.slice(0,8).join(", ")) : "All files sorted.", failed>0);
       if(moved + copiedOnly > 0 && !failed){ clearSave(true); }
-      if(moved + copiedOnly > 0){ showSuccess({ kind:"folders", moved:moved + copiedOnly, copied:copiedOnly, failed:failed, total:totalFiles, destName:(destRoot.name || "the picked folder") }); }
+      if(moved + copiedOnly > 0 && !failed){ showSuccess({ kind:"folders", moved:moved + copiedOnly, copied:copiedOnly, failed:failed, total:totalFiles, destName:(destRoot.name || "the picked folder") }); }
     }catch(e){
       sortBusy = false; renderSortPanel();
       setSortStatus("Sorting didn't finish: " + (e && e.message ? e.message : "something went wrong") + ". No files were uploaded; anything already moved stays where it was moved to.");
@@ -3935,19 +3995,24 @@
     var dosDate = (((Math.max(now.getFullYear(),1980)-1980)&127)<<9) | (((now.getMonth()+1)&15)<<5) | (now.getDate()&31);
     var entries = sortedEntries();
     var totalFiles = entries.reduce(function(n,e){ return n+entryFileCount(e.item); },0);
-    var fileIdx = 0;
+    var fileIdx = 0, failedNames = [];
+    setSortProgress(0, totalFiles, "Adding 0 of " + totalFiles + " files to ZIP", "Starting…");
+    setSortStatus("");
     for(var i=0;i<entries.length;i++){
       var it = entries[i].item;
       var group = entries[i].group;
       var recs = [{ name:it.name, file:it.file, fileHandle:it.fileHandle }].concat(pairedFiles(it));
       for(var r=0;r<recs.length;r++){
+        setSortProgress(fileIdx, totalFiles, "Adding " + (fileIdx+1) + " of " + totalFiles + " files to ZIP", recs[r].name + " → " + group + "/" + (failedNames.length ? " · " + failedNames.length + " failed so far" : ""), failedNames.length>0);
+        await new Promise(function(res){ setTimeout(res, 0); });
+        var data;
+        try{
+          var fileObj = recs[r].file;
+          if(!fileObj && recs[r].fileHandle) fileObj = await recs[r].fileHandle.getFile();
+          if(!fileObj) throw new Error("no file data");
+          data = new Uint8Array(await fileObj.arrayBuffer());
+        }catch(e){ failedNames.push(recs[r].name); fileIdx++; continue; }
         fileIdx++;
-        var fileObj = recs[r].file;
-        if(!fileObj && recs[r].fileHandle) fileObj = await recs[r].fileHandle.getFile();
-        if(!fileObj) continue;
-        setSortStatus("Building ZIP — adding " + fileIdx + " of " + totalFiles + " files (" + recs[r].name + ")…");
-        await new Promise(function(res){ setTimeout(res, 10); });
-        var data = new Uint8Array(await fileObj.arrayBuffer());
         var nameBytes = enc.encode(group + "/" + recs[r].name);
         var crc = crc32(data);
         var localOff = offset;
@@ -3964,6 +4029,7 @@
         ch.setUint16(28, nameBytes.length, true); ch.setUint32(42, localOff, true);
         central.push(new Uint8Array(ch.buffer)); central.push(nameBytes);
         entryCount++;
+        setSortProgress(fileIdx, totalFiles, "Adding " + fileIdx + " of " + totalFiles + " files to ZIP", recs[r].name + " → " + group + "/" + (failedNames.length ? " · " + failedNames.length + " failed so far" : ""), failedNames.length>0);
       }
     }
     var centralSize = 0; central.forEach(function(p){ centralSize += p.length; });
@@ -3972,21 +4038,26 @@
     end.setUint16(8, entryCount, true); end.setUint16(10, entryCount, true);
     end.setUint32(12, centralSize, true); end.setUint32(16, offset, true);
     var all = parts.concat(central); all.push(new Uint8Array(end.buffer));
-    return new Blob(all, { type:"application/zip" });
+    return { blob:new Blob(all, { type:"application/zip" }), added:entryCount, total:totalFiles, failed:failedNames.length, failedNames:failedNames };
   }
   async function downloadSortedZip(){
     if(sortBusy || (!ranked.length && !rejected.length)) return;
     sortBusy = true; renderSortPanel();
     try{
-      var blob = await buildSortedZip();
+      var builtZip = await buildSortedZip();
       var a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = "sorted-by-group.zip";
+      a.href = URL.createObjectURL(builtZip.blob); a.download = "sorted-by-group.zip";
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
       sortBusy = false; renderSortPanel();
+      setSortProgress(builtZip.total, builtZip.total, builtZip.failed ? ("ZIP finished — " + builtZip.failed + " of " + builtZip.total + " files failed") : ("Added " + builtZip.total + " of " + builtZip.total + " files to ZIP"), builtZip.failed ? ("Failed: " + builtZip.failedNames.slice(0,8).join(", ")) : "ZIP downloaded.", builtZip.failed>0);
+      if(builtZip.failed){
+        setSortStatus("ZIP downloaded, but " + builtZip.failed + " file(s) FAILED to go in (" + builtZip.failedNames.slice(0,8).join(", ") + (builtZip.failedNames.length>8 ? "… and " + (builtZip.failedNames.length-8) + " more" : "") + "). The ZIP is missing those files — originals are untouched. Fix and download again.");
+        return;
+      }
       clearSave(true);
       setSortStatus("ZIP downloaded — inside it are Selects, Rejects and Others folders with the files sorted into them, under their original filenames.");
-      showSuccess({ kind:"zip", moved:totalFileCount(sortedEntries().map(function(e){return e.item;})), copied:0, failed:0, total:totalFileCount(sortedEntries().map(function(e){return e.item;})), destName:"sorted-by-group.zip" });
+      showSuccess({ kind:"zip", moved:builtZip.added, copied:0, failed:0, total:builtZip.total, destName:"sorted-by-group.zip" });
     }catch(e){
       sortBusy = false; renderSortPanel();
       setSortStatus("The ZIP couldn't be built: " + (e && e.message ? e.message : "something went wrong") + ".");
@@ -4206,8 +4277,46 @@
   $("btnZip").addEventListener("click", downloadSortedZip);
   $("btnConvert").addEventListener("click", convertFallback);
   $("btnSkipConvert").addEventListener("click", function(){ fallbackDismissed = true; renderFallback(); });
-  $("pickLeft").addEventListener("click", function(){ pick(leftItem); });
-  $("pickRight").addEventListener("click", function(){ pick(rightItem); });
+  /* Pick feedback: chosen = green outline, other = monochrome + red
+     outline, brief hold, then advance. Tie = both green. Reject both
+     = both monochrome + red. Intents queue during the hold and are
+     resolved against the pair on screen when they run, so fast
+     picking loses/doubles nothing. Reduced motion: no hold. */
+  var pickFeedbackBusy = false, pickFeedbackQueue = [];
+  function pickHoldMs(){
+    try{ if(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0; }catch(e){}
+    return 300;
+  }
+  function duelAction(kind, intent){
+    if(pickFeedbackBusy){ pickFeedbackQueue.push([kind, intent]); return; }
+    var leftBtn = $(kind==="dupe" ? "dupePickLeft" : "pickLeft");
+    var rightBtn = $(kind==="dupe" ? "dupePickRight" : "pickRight");
+    if(intent==="left"){ leftBtn.classList.add("picked-win"); rightBtn.classList.add("picked-lose"); }
+    else if(intent==="right"){ rightBtn.classList.add("picked-win"); leftBtn.classList.add("picked-lose"); }
+    else if(intent==="tie"){ leftBtn.classList.add("picked-win"); rightBtn.classList.add("picked-win"); }
+    else if(intent==="reject"){ leftBtn.classList.add("picked-lose"); rightBtn.classList.add("picked-lose"); }
+    pickFeedbackBusy = true;
+    setTimeout(function(){
+      leftBtn.classList.remove("picked-win","picked-lose");
+      rightBtn.classList.remove("picked-win","picked-lose");
+      pickFeedbackBusy = false;
+      if(kind==="dupe"){
+        if(intent==="left") dupePick(dupeLeftItem);
+        else if(intent==="right") dupePick(dupeRightItem);
+        else if(intent==="tie") dupeTie();
+        else if(intent==="reject") dupeRejectBoth();
+      } else {
+        if(intent==="left") pick(leftItem);
+        else if(intent==="right") pick(rightItem);
+        else if(intent==="tie") pickTie();
+        else if(intent==="reject") rejectBoth();
+      }
+      var next = pickFeedbackQueue.shift();
+      if(next) duelAction(next[0], next[1]);
+    }, pickHoldMs());
+  }
+  $("pickLeft").addEventListener("click", function(){ duelAction("duel","left"); });
+  $("pickRight").addEventListener("click", function(){ duelAction("duel","right"); });
   $("btnRejectLeft").addEventListener("click", function(){ rejectItem(leftItem); });
   $("btnRejectRight").addEventListener("click", function(){ rejectItem(rightItem); });
   $("btnLockLeft").addEventListener("click", function(){ lockItem(leftItem); });
@@ -4221,15 +4330,15 @@
   $("btnCullReject").addEventListener("click", function(){ cullDecision(false); });
   $("btnCullUndo").addEventListener("click", cullUndo);
   $("btnCullSkipAll").addEventListener("click", function(){ if(stage!=="cull") return; cullIdx = cullList.length; finishCullStage(); });
-  $("btnTie").addEventListener("click", pickTie);
-  $("btnRejectBoth").addEventListener("click", rejectBoth);
-  $("btnDupeRejectBoth").addEventListener("click", dupeRejectBoth);
+  $("btnTie").addEventListener("click", function(){ duelAction("duel","tie"); });
+  $("btnRejectBoth").addEventListener("click", function(){ duelAction("duel","reject"); });
+  $("btnDupeRejectBoth").addEventListener("click", function(){ duelAction("dupe","reject"); });
   $("btnUndo").addEventListener("click", undo);
-  $("dupePickLeft").addEventListener("click", function(){ dupePick(dupeLeftItem); });
-  $("dupePickRight").addEventListener("click", function(){ dupePick(dupeRightItem); });
+  $("dupePickLeft").addEventListener("click", function(){ duelAction("dupe","left"); });
+  $("dupePickRight").addEventListener("click", function(){ duelAction("dupe","right"); });
   $("btnNotDupeLeft").addEventListener("click", function(){ notDuplicate(dupeLeftItem); });
   $("btnNotDupeRight").addEventListener("click", function(){ notDuplicate(dupeRightItem); });
-  $("btnDupeTie").addEventListener("click", dupeTie);
+  $("btnDupeTie").addEventListener("click", function(){ duelAction("dupe","tie"); });
   $("btnDupeUndo").addEventListener("click", dupeUndo);
   $("btnDupeRejectLeft").addEventListener("click", function(){ dupeReject(dupeLeftItem); });
   $("btnDupeRejectRight").addEventListener("click", function(){ dupeReject(dupeRightItem); });
@@ -4351,9 +4460,9 @@
       if(Math.abs(dx)>55 && Math.abs(dx)>Math.abs(dy)*1.4){ if(dx<0) onLeft(); else onRight(); }
     }, {passive:true});
   }
-  addSwipe($("viewDuel").querySelector(".arena"), function(){ if(stage==="main") pick(leftItem); }, function(){ if(stage==="main") pick(rightItem); });
+  addSwipe($("viewDuel").querySelector(".arena"), function(){ if(stage==="main") duelAction("duel","left"); }, function(){ if(stage==="main") duelAction("duel","right"); });
   addSwipe($("cullCard"), function(){ cullDecision(false); }, function(){ cullDecision(true); });
-  addSwipe($("viewDupe").querySelector(".arena"), function(){ if(stage==="dupe") dupePick(dupeLeftItem); }, function(){ if(stage==="dupe") dupePick(dupeRightItem); });
+  addSwipe($("viewDupe").querySelector(".arena"), function(){ if(stage==="dupe") duelAction("dupe","left"); }, function(){ if(stage==="dupe") duelAction("dupe","right"); });
   document.addEventListener("gesturestart", function(e){ e.preventDefault(); });
   document.addEventListener("dblclick", function(e){ if(!$("viewDuel").classList.contains("hidden")||!$("viewCull").classList.contains("hidden")) e.preventDefault(); });
 
@@ -4365,20 +4474,20 @@
       return;
     }
     if(!$("viewDupe").classList.contains("hidden")){
-      if(e.key==="ArrowLeft"){ e.preventDefault(); dupePick(dupeLeftItem); }
-      else if(e.key==="ArrowRight"){ e.preventDefault(); dupePick(dupeRightItem); }
-      else if(e.key==="ArrowUp"){ e.preventDefault(); dupeTie(); }
-      else if(e.key==="ArrowDown"){ e.preventDefault(); dupeRejectBoth(); }
-      else if(e.key==="t"||e.key==="T"){ dupeTie(); }
+      if(e.key==="ArrowLeft"){ e.preventDefault(); duelAction("dupe","left"); }
+      else if(e.key==="ArrowRight"){ e.preventDefault(); duelAction("dupe","right"); }
+      else if(e.key==="ArrowUp"){ e.preventDefault(); duelAction("dupe","tie"); }
+      else if(e.key==="ArrowDown"){ e.preventDefault(); duelAction("dupe","reject"); }
+      else if(e.key==="t"||e.key==="T"){ duelAction("dupe","tie"); }
       else if(e.key==="u"||e.key==="U"){ dupeUndo(); }
       return;
     }
     if($("viewDuel").classList.contains("hidden")) return;
-    if(e.key==="ArrowLeft"){ e.preventDefault(); pick(leftItem); }
-    else if(e.key==="ArrowRight"){ e.preventDefault(); pick(rightItem); }
-    else if(e.key==="ArrowUp"){ e.preventDefault(); pickTie(); }
-    else if(e.key==="ArrowDown"){ e.preventDefault(); rejectBoth(); }
-    else if(e.key==="t"||e.key==="T"){ pickTie(); }
+    if(e.key==="ArrowLeft"){ e.preventDefault(); duelAction("duel","left"); }
+    else if(e.key==="ArrowRight"){ e.preventDefault(); duelAction("duel","right"); }
+    else if(e.key==="ArrowUp"){ e.preventDefault(); duelAction("duel","tie"); }
+    else if(e.key==="ArrowDown"){ e.preventDefault(); duelAction("duel","reject"); }
+    else if(e.key==="t"||e.key==="T"){ duelAction("duel","tie"); }
     else if(e.key==="u"||e.key==="U"){ undo(); }
     else if(e.key==="a"||e.key==="A"){ rejectItem(leftItem); }
     else if(e.key==="s"||e.key==="S"){ lockItem(leftItem); }

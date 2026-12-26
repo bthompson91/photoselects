@@ -46,7 +46,7 @@ analysed on-device only. If a model fails, the tool carries on without it.
 Models: DINOv2 (Meta, Apache-2.0), SigLIP (Google, Apache-2.0),
 YuNet/SFace (OpenCV Zoo, Apache-2.0), via Transformers.js / ONNX Runtime Web.
 
-Thumbnails (~320px) are cached in the browser's IndexedDB, keyed by file path, size and modified time, so reloads and resumes render grids without re-decoding the originals. Clear them any time with "Clear thumbnail cache" on the start screen. Every screen scales to the available window width and height.
+Thumbnails (~320px) are cached in the browser's IndexedDB, keyed by file path, size and modified time, so reloads and resumes render grids without re-decoding the originals. Loading a different folder trashes the cache automatically (same folder reloads/resumes keep it); clear manually any time with "Clear thumbnail cache" on the start screen. Sorting into folders / building the ZIP shows a progress bar with file counts, and duel picks flash green (chosen) vs monochrome/red (other). Every screen scales to the available window width and height.
 
 ## Duplicates only — one best per batch
 
