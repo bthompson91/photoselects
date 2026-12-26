@@ -2474,22 +2474,82 @@
      is the fallback), the similarity bar is stricter, because copied files
      often share a modified time. */
   var activeItems = null;
+  /* Adjacent filenames (A6403344/A6403345, IMG_1234/IMG_1235) are almost
+     always burst neighbours, so they get checked harder: compared even
+     when they aren't capture-time neighbours, at a relaxed similarity
+     bar, and a pause between bursts doesn't separate them. Adjacency
+     only strengthens candidate pairing - in Duplicates-only mode the
+     face/person split still breaks different families apart, and
+     "This is not a duplicate" still wins. */
+  function seqInfo(it){
+    var name = (it.name || "").replace(/\.[^.]+$/, "");
+    var m = name.match(/^(.*?)(\d{3,})$/);
+    if(!m) return null;
+    var dir = (it.path || "").slice(0, (it.path || "").length - (it.name || "").length);
+    return { key: dir + "|" + m[1].toLowerCase(), num: parseInt(m[2], 10) };
+  }
+  function seqGap(a, b){
+    var sa = seqInfo(a), sb = seqInfo(b);
+    if(!sa || !sb || sa.key !== sb.key) return 0;
+    var gap = Math.abs(sa.num - sb.num);
+    return (gap >= 1 && gap <= 3) ? gap : 0;
+  }
+  function aiSimilarAdjacent(a, b, strict, gap){
+    // Relaxed bars for sequential frames: DINO cosine 0.10/0.07 lower,
+    // dHash distance +6/+4 (of 64) over the normal bar.
+    if(ai.dino && a.dinoVec && b.dinoVec){
+      return cosine(a.dinoVec, b.dinoVec) >= Math.max(0.5, ai.dinoThr - (gap === 1 ? 0.10 : 0.07));
+    }
+    return hashDist(a.hash, b.hash) <= (strict ? 5 : 10) + (gap === 1 ? 6 : 4);
+  }
   function buildBatches(){
-    var sorted = (activeItems||items).slice().sort(function(a, b){ return a.time - b.time; });
-    var batches = [], cur = [sorted[0]];
+    var poolItems = (activeItems||items).slice();
+    var sorted = poolItems.slice().sort(function(a, b){ return a.time - b.time; });
+    // Union-find: time-neighbour edges (as before) + filename-sequence
+    // edges, so an adjacent pair batches even with another camera's
+    // frames interleaved in time order.
+    var parent = {};
+    poolItems.forEach(function(it){ parent[it.id] = it.id; });
+    function find(x){ while(parent[x] !== x){ parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+    function union(a, b){ var ra = find(a.id), rb = find(b.id); if(ra !== rb) parent[rb] = ra; }
     for(var i=1;i<sorted.length;i++){
       var prev = sorted[i-1], it = sorted[i];
       var dt = (it.time - prev.time) / 1000;
       var strict = !(prev.hasExif && it.hasExif);
-      var similar = aiSimilar(it, prev, strict);
-      if(dt <= dupeWindowSec && similar) cur.push(it);
-      else { if(cur.length > 1) batches.push(cur); cur = [it]; }
+      if(dt <= dupeWindowSec && aiSimilar(it, prev, strict)) union(prev, it);
     }
-    if(cur.length > 1) batches.push(cur);
+    // Filename-sequence neighbours: same prefix+folder, numbers within 3.
+    var bySeq = {};
+    poolItems.forEach(function(it){
+      var s = seqInfo(it); if(!s) return;
+      (bySeq[s.key] = bySeq[s.key] || []).push({ it:it, num:s.num });
+    });
+    Object.keys(bySeq).forEach(function(k){
+      var list = bySeq[k].sort(function(a, b){ return a.num - b.num; });
+      for(var j=1;j<list.length;j++){
+        for(var back=1; back<=3 && j-back>=0; back++){
+          var a = list[j-back].it, b = list[j].it;
+          var gap = list[j].num - list[j-back].num;
+          if(gap < 1 || gap > 3) continue;
+          // A pause between bursts shouldn't separate sequential frames:
+          // allow up to 10 min (gap 1) / 5 min (gap 2-3), never less
+          // than the configured window.
+          var dtAbs = Math.abs(b.time - a.time) / 1000;
+          var allow = Math.max(dupeWindowSec, gap === 1 ? 600 : 300);
+          if(dtAbs > allow) continue;
+          var strict2 = !(a.hasExif && b.hasExif);
+          if(aiSimilarAdjacent(a, b, strict2, gap)) union(a, b);
+        }
+      }
+    });
+    var groups = {};
+    sorted.forEach(function(it){ var r = find(it.id); (groups[r] = groups[r] || []).push(it); });
+    var batches = Object.keys(groups).map(function(r){ return groups[r]; })
+      .filter(function(g){ return g.length > 1; });
     var grouped = {};
     batches.forEach(function(b){ b.forEach(function(it){ grouped[it.id] = 1; }); });
     dupeBatches = batches;
-    ungroupedItems = (activeItems||items).filter(function(it){ return !grouped[it.id]; });
+    ungroupedItems = poolItems.filter(function(it){ return !grouped[it.id]; });
   }
   /* Family-photo refinement (Duplicates-only mode, people AI on):
      a visual batch at one backdrop can contain several families.
