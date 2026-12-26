@@ -3543,14 +3543,18 @@
   var GROUPS = ["Selects", "Others", "Rejects"];
   var GROUP_COLORS = { Selects:"var(--select)", Others:"var(--others)", Rejects:"var(--rejects)" };
   function sortedEntries(){
-    var out = [];
-    lockedSelects.forEach(function(it,i){ out.push({ item:it, group:"Selects", rank:null, locked:true }); });
-    ranked.forEach(function(it,i){ if(lockedSelects.indexOf(it)>=0) return; out.push({ item:it, group: selectSet[it.id] ? "Selects" : "Others", rank:i+1 }); });
-    dupeLosers.forEach(function(it){ out.push({ item:it, group:"Others", rank:null, dupe:true }); });
-    koLosers.forEach(function(it){ if(ranked.indexOf(it)>=0||lockedSelects.indexOf(it)>=0||rejected.indexOf(it)>=0) return; out.push({ item:it, group:"Others", rank:null, ko:true }); });
-    filteredOut.forEach(function(it){ if(ranked.indexOf(it)>=0||lockedSelects.indexOf(it)>=0) return; out.push({ item:it, group:"Others", rank:null, filtered:true }); });
-    rejected.forEach(function(it){ out.push({ item:it, group:"Rejects", rank:null }); });
-    cullRejected.forEach(function(it){ if(rejected.indexOf(it)<0) out.push({ item:it, group:"Rejects", rank:null, culled:true }); });
+    // ANY photo ticked on the contact sheet is a Select, however it got
+    // to Others/Rejects (knockout, dupe, filtered, rejected) - no
+    // locked-out state. Deduped by item id, first entry wins.
+    var out = [], seen = {};
+    function push(e){ if(seen[e.item.id]) return; seen[e.item.id] = 1; out.push(e); }
+    lockedSelects.forEach(function(it){ push({ item:it, group:"Selects", rank:null, locked:true }); });
+    ranked.forEach(function(it,i){ push({ item:it, group: selectSet[it.id] ? "Selects" : "Others", rank:i+1 }); });
+    dupeLosers.forEach(function(it){ push({ item:it, group: selectSet[it.id] ? "Selects" : "Others", rank:null, dupe:true }); });
+    koLosers.forEach(function(it){ push({ item:it, group: selectSet[it.id] ? "Selects" : "Others", rank:null, ko:true }); });
+    filteredOut.forEach(function(it){ push({ item:it, group: selectSet[it.id] ? "Selects" : "Others", rank:null, filtered:true }); });
+    rejected.forEach(function(it){ push({ item:it, group: selectSet[it.id] ? "Selects" : "Rejects", rank:null }); });
+    cullRejected.forEach(function(it){ push({ item:it, group: selectSet[it.id] ? "Selects" : "Rejects", rank:null, culled:true }); });
     return out;
   }
   function exifHTML(item, cls){
@@ -3587,8 +3591,11 @@
 
   /* ---------- Contact sheet: final Selects review before any sorting ---- */
   function selectCount(){
-    var n = lockedSelects.length;
-    ranked.forEach(function(it){ if(selectSet[it.id]) n++; });
+    var seen = {}, n = 0;
+    lockedSelects.forEach(function(it){ if(!seen[it.id]){ seen[it.id]=1; n++; } });
+    [ranked, dupeLosers, koLosers, filteredOut, rejected, cullRejected].forEach(function(list){
+      list.forEach(function(it){ if(selectSet[it.id] && !seen[it.id]){ seen[it.id]=1; n++; } });
+    });
     return n;
   }
   function contactGroups(){
@@ -3609,8 +3616,19 @@
       .sort(function(a,b){ return (b.item.closeCall||0)-(a.item.closeCall||0); });
     var plain = nonRankedOthers.filter(function(e){ return !(e.item.closeCall>0); });
     g.Others = boosted.concat(g.Others, plain);
-    rejected.forEach(function(it){ g.Rejects.push({ item:it, rank:null }); });
-    cullRejected.forEach(function(it){ if(rejected.indexOf(it)<0) g.Rejects.push({ item:it, rank:null, culled:true }); });
+    rejected.forEach(function(it){ if(ranked.indexOf(it)<0 && lockedSelects.indexOf(it)<0) g.Rejects.push({ item:it, rank:null }); });
+    cullRejected.forEach(function(it){ if(rejected.indexOf(it)<0 && ranked.indexOf(it)<0 && lockedSelects.indexOf(it)<0) g.Rejects.push({ item:it, rank:null, culled:true }); });
+    // Ticked back in from Others/Rejects: move to Selects whatever route
+    // they took out (knockout, dupe, filtered, rejected). Deduped.
+    var seen = {};
+    g.Selects = g.Selects.filter(function(e){ if(seen[e.item.id]) return false; seen[e.item.id]=1; return true; });
+    ["Others","Rejects"].forEach(function(group){
+      g[group] = g[group].filter(function(e){
+        if(seen[e.item.id]) return false;
+        if(selectSet[e.item.id]){ seen[e.item.id]=1; g.Selects.push(e); return false; }
+        seen[e.item.id]=1; return true;
+      });
+    });
     return g;
   }
   function contactCardRanked(e){
@@ -3626,10 +3644,12 @@
     var it = e.item;
     var badge = e.locked ? '<span class="cbadge" style="color:var(--select)">★ Locked in as Select</span>' : e.ko ? '<span class="cbadge" style="color:var(--others)">Knockout — lost its pair</span><span class="rdesc">Eliminated in Top-K Stage 1; in Others (wildcard rescue only applies to photos that lost to a top-10 winner)</span>' : e.filtered ? '<span class="cbadge" style="color:var(--others)">Filtered — quality</span><span class="rdesc">Held out of the main ranking by the quality filter; in Others</span>' : e.dupe ? '<span class="cbadge" style="color:var(--others)">Duplicate — same angle</span><span class="rdesc">Kept winner: ' + esc(it.dupeWinnerName || "a better shot of this angle") + '</span>' : '<span class="cbadge" style="color:var(--rejects)">Rejected</span>';
     var rankLabel = e.locked ? '★ locked' : e.filtered ? 'filtered' : e.dupe ? 'dup' : '✕ out';
-    return '<div class="ccard" data-cid="' + it.id + '">' + thumbImg(it) +
+    var sel = !!selectSet[it.id];
+    return '<div class="ccard' + (sel ? " sel" : "") + '" data-cid="' + it.id + '">' + thumbImg(it) +
       '<div class="cmeta"><span class="crank">' + rankLabel + '</span>' +
       '<span class="cname">' + esc(it.name) + '</span>' + pairBadge(it) + flagsHTML(it) + badge +
-      (dupesMode() && e.dupe ? '<label><input type="checkbox" data-cid="' + it.id + '"> Swap in as batch winner</label>' : '') +
+      (e.locked ? '' : '<label><input type="checkbox" data-cid="' + it.id + '"' + (sel ? " checked" : "") + '> ' +
+        (dupesMode() && e.dupe && !sel ? "Swap in as batch winner" : "Select") + '</label>') +
       '<span class="cgroup">' + group + '</span></div></div>';
   }
   function renderContactSection(group, entries, gridId, showbarId, countId){
@@ -3649,7 +3669,7 @@
     // Rebuild correctly for mixed Others:
     if(group === "Selects"){
       html = "";
-      for(var sj=0;sj<shown;sj++){ var se = entries[sj]; html += se.locked ? contactCardPlain(se, group) : contactCardRanked(se); }
+      for(var sj=0;sj<shown;sj++){ var se = entries[sj]; html += (se.locked || se.rank===null || se.rank===undefined) ? contactCardPlain(se, group) : contactCardRanked(se); }
     }
     if(group === "Others"){
       html = "";
@@ -4497,8 +4517,8 @@
     if(!cb || cb.type!=="checkbox") return;
     var id = cb.getAttribute("data-cid");
     var item = null;
-    ranked.forEach(function(it){ if(String(it.id)===String(id)) item = it; });
-    if(!item && dupesMode() && cb.checked){
+    items.forEach(function(it){ if(String(it.id)===String(id)) item = it; });
+    if(dupesMode() && cb.checked && dupeLosers.indexOf(item)>=0){
       // Tick a runner-up in Others: swap it in as its batch winner.
       var loser = dupeLosers.filter(function(it){ return String(it.id)===String(id); })[0];
       if(loser){
