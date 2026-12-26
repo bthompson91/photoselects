@@ -530,7 +530,7 @@
         <div class="qbox" id="qLeft" aria-live="polite"></div>
         <button class="btn lock" id="btnLockLeft" type="button">★ Lock in as Select — no more comparisons</button>
         <button class="btn reject" id="btnRejectLeft" type="button">✕ Reject this photo</button>
-        <p class="keys" style="margin:2px 0 0;text-align:left"><kbd>←</kbd> Pick this &nbsp;<kbd>S</kbd> Lock as Select &nbsp;<kbd>A</kbd> Reject</p>
+        <p class="keys" style="margin:2px 0 0;text-align:left"><kbd>←</kbd>/<kbd>A</kbd> Pick this &nbsp;<kbd>Q</kbd> Lock as Select &nbsp;<kbd>Z</kbd> Reject</p>
       </div>
       <div class="side">
         <button class="pick" id="pickRight" type="button" aria-label="Choose right picture">
@@ -540,7 +540,7 @@
         <div class="qbox" id="qRight" aria-live="polite"></div>
         <button class="btn lock" id="btnLockRight" type="button">★ Lock in as Select — no more comparisons</button>
         <button class="btn reject" id="btnRejectRight" type="button">✕ Reject this photo</button>
-        <p class="keys" style="margin:2px 0 0;text-align:left"><kbd>→</kbd> Pick this &nbsp;<kbd>L</kbd> Lock as Select &nbsp;<kbd>K</kbd> Reject</p>
+        <p class="keys" style="margin:2px 0 0;text-align:left"><kbd>→</kbd>/<kbd>D</kbd> Pick this &nbsp;<kbd>L</kbd> Lock as Select &nbsp;<kbd>K</kbd> Reject</p>
       </div>
       <div class="vs" aria-hidden="true">VS</div>
     </div>
@@ -550,7 +550,7 @@
       <button class="btn reject" id="btnRejectBoth" type="button">↓ Reject both</button>
       <button class="btn ghost" id="btnUndo" type="button">↩ Undo last pick</button>
     </div>
-    <p class="keys" role="note" aria-label="Keyboard shortcuts">Keyboard — <kbd>←</kbd> pick left &nbsp;·&nbsp; <kbd>→</kbd> pick right &nbsp;·&nbsp; <kbd>↑</kbd> tie, keep both &nbsp;·&nbsp; <kbd>↓</kbd> reject both &nbsp;·&nbsp; <kbd>S</kbd> lock left as Select &nbsp;·&nbsp; <kbd>L</kbd> lock right as Select &nbsp;·&nbsp; <kbd>A</kbd> reject left &nbsp;·&nbsp; <kbd>K</kbd> reject right &nbsp;·&nbsp; <kbd>T</kbd> tie &nbsp;·&nbsp; <kbd>U</kbd> undo</p>
+    <p class="keys" role="note" aria-label="Keyboard shortcuts">Keyboard — <kbd>←</kbd>/<kbd>A</kbd> pick left &nbsp;·&nbsp; <kbd>→</kbd>/<kbd>D</kbd> pick right &nbsp;·&nbsp; <kbd>↑</kbd>/<kbd>W</kbd> tie, keep both &nbsp;·&nbsp; <kbd>↓</kbd>/<kbd>S</kbd> reject both &nbsp;·&nbsp; <kbd>Q</kbd> lock left as Select &nbsp;·&nbsp; <kbd>L</kbd> lock right as Select &nbsp;·&nbsp; <kbd>Z</kbd> reject left &nbsp;·&nbsp; <kbd>K</kbd> reject right &nbsp;·&nbsp; <kbd>T</kbd> tie &nbsp;·&nbsp; <kbd>U</kbd> undo</p>
     <p class="seednote" id="seedNote"></p>
 
     <div class="sofar">
@@ -592,7 +592,7 @@
       <button class="btn ghost hidden" id="btnMergeNextBatch" type="button">Merge with next batch</button>
       <button class="btn ghost" id="btnDupeUndo" type="button">↩ Undo last pick</button>
     </div>
-    <p class="keys">Keyboard: <kbd>←</kbd> left &nbsp;·&nbsp; <kbd>→</kbd> right &nbsp;·&nbsp; <kbd>↑</kbd> tie, keep both &nbsp;·&nbsp; <kbd>↓</kbd> reject both &nbsp;·&nbsp; <kbd>U</kbd> undo</p>
+    <p class="keys">Keyboard: <kbd>←</kbd>/<kbd>A</kbd> left &nbsp;·&nbsp; <kbd>→</kbd>/<kbd>D</kbd> right &nbsp;·&nbsp; <kbd>↑</kbd>/<kbd>W</kbd> tie, keep both &nbsp;·&nbsp; <kbd>↓</kbd>/<kbd>S</kbd> reject both &nbsp;·&nbsp; <kbd>U</kbd> undo</p>
     <p id="dupeNote" style="text-align:center;color:var(--muted);font-size:13px;margin:10px auto 0;max-width:760px">Same angle or moment. Only each batch's winner goes forward — the rest go to Others. Grouped by mistake? Use its “This is not a duplicate” button.</p>
 
     <div class="sofar">
@@ -2802,6 +2802,7 @@
       mb.classList.toggle("hidden", !(dupesMode() && dupeIdx+1 < dupeBatches.length));
       mb.textContent = "Merge with next batch (" + (dupeBatches[dupeIdx+1] ? dupeBatches[dupeIdx+1].length : 0) + " photos)";
     }
+    if(dupeCur[dupeQ+1]) preloadItem(dupeCur[dupeQ+1]);
     renderDupeStrip();
     updateStats();
   }
@@ -2813,7 +2814,7 @@
     if(dupeCurrent){
       html += '<div class="thumb next"><div class="qmark">?</div><span>new</span></div>';
     }
-    for(var i=dupeQ+1;i<dupeCur.length;i++){
+    for(var i=dupeQ+1;i<Math.min(dupeCur.length, dupeQ+61);i++){
       html += '<div class="thumb">'+thumbImg(dupeCur[i],' style="opacity:.45"')+'<span>…</span></div>';
     }
     $("dupeStrip").innerHTML = html;
@@ -3435,11 +3436,15 @@
   function renderStrip(){
     var prov = finished ? ranked : provisionalRanked();
     var html = "";
-    prov.forEach(function(it, i){
+    // Cap the strip: rebuilding hundreds of thumb nodes per pick stalls
+    // fast picking on big folders. Full order is on the contact sheet.
+    var provShown = prov.slice(0, 60);
+    provShown.forEach(function(it, i){
       var isHead = (it === current || it === pivot);
       html += '<div class="thumb' + (isHead ? " next" : "") + '">' + thumbImg(it) + '<span>#' + (i + 1) + '</span></div>';
     });
-    rejected.forEach(function(it){
+    if(prov.length > provShown.length) html += '<div class="thumb"><div class="qmark">+' + (prov.length - provShown.length) + '</div><span>more</span></div>';
+    rejected.slice(0, 20).forEach(function(it){
       html += '<div class="thumb rej">' + thumbImg(it) + '<span>✕ out</span></div>';
     });
     $("strip").innerHTML = html;
@@ -4282,12 +4287,13 @@
      = both monochrome + red. Intents queue during the hold and are
      resolved against the pair on screen when they run, so fast
      picking loses/doubles nothing. Reduced motion: no hold. */
-  var pickFeedbackBusy = false, pickFeedbackQueue = [];
+  var pickFeedbackBusy = false, pickFeedbackQueue = [], pickFeedbackFlush = null;
   function pickHoldMs(){
     try{ if(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0; }catch(e){}
-    return 300;
+    return 120;
   }
   function duelAction(kind, intent){
+    if(pickFeedbackBusy && pickFeedbackFlush){ pickFeedbackFlush(); } // fast repeat: skip remaining flash instantly
     if(pickFeedbackBusy){ pickFeedbackQueue.push([kind, intent]); return; }
     var leftBtn = $(kind==="dupe" ? "dupePickLeft" : "pickLeft");
     var rightBtn = $(kind==="dupe" ? "dupePickRight" : "pickRight");
@@ -4296,7 +4302,11 @@
     else if(intent==="tie"){ leftBtn.classList.add("picked-win"); rightBtn.classList.add("picked-win"); }
     else if(intent==="reject"){ leftBtn.classList.add("picked-lose"); rightBtn.classList.add("picked-lose"); }
     pickFeedbackBusy = true;
-    setTimeout(function(){
+    var timer = setTimeout(advance, pickHoldMs());
+    pickFeedbackFlush = function(){ clearTimeout(timer); advance(); };
+    function advance(){
+      if(!pickFeedbackBusy) return;
+      pickFeedbackFlush = null;
       leftBtn.classList.remove("picked-win","picked-lose");
       rightBtn.classList.remove("picked-win","picked-lose");
       pickFeedbackBusy = false;
@@ -4313,7 +4323,7 @@
       }
       var next = pickFeedbackQueue.shift();
       if(next) duelAction(next[0], next[1]);
-    }, pickHoldMs());
+    }
   }
   $("pickLeft").addEventListener("click", function(){ duelAction("duel","left"); });
   $("pickRight").addEventListener("click", function(){ duelAction("duel","right"); });
@@ -4467,30 +4477,32 @@
   document.addEventListener("dblclick", function(e){ if(!$("viewDuel").classList.contains("hidden")||!$("viewCull").classList.contains("hidden")) e.preventDefault(); });
 
   document.addEventListener("keydown", function(e){
+    var t = e.target;
+    if(t && (t.tagName==="INPUT" || t.tagName==="TEXTAREA" || t.tagName==="SELECT" || t.isContentEditable)) return;
     if(!$("viewCull").classList.contains("hidden")){
-      if(e.key==="ArrowRight"){ e.preventDefault(); cullDecision(true); }
-      else if(e.key==="ArrowLeft"){ e.preventDefault(); cullDecision(false); }
+      if(e.key==="ArrowRight"||e.key==="d"||e.key==="D"){ e.preventDefault(); cullDecision(true); }
+      else if(e.key==="ArrowLeft"||e.key==="a"||e.key==="A"){ e.preventDefault(); cullDecision(false); }
       else if(e.key==="u"||e.key==="U"){ cullUndo(); }
       return;
     }
     if(!$("viewDupe").classList.contains("hidden")){
-      if(e.key==="ArrowLeft"){ e.preventDefault(); duelAction("dupe","left"); }
-      else if(e.key==="ArrowRight"){ e.preventDefault(); duelAction("dupe","right"); }
-      else if(e.key==="ArrowUp"){ e.preventDefault(); duelAction("dupe","tie"); }
-      else if(e.key==="ArrowDown"){ e.preventDefault(); duelAction("dupe","reject"); }
+      if(e.key==="ArrowLeft"||e.key==="a"||e.key==="A"){ e.preventDefault(); duelAction("dupe","left"); }
+      else if(e.key==="ArrowRight"||e.key==="d"||e.key==="D"){ e.preventDefault(); duelAction("dupe","right"); }
+      else if(e.key==="ArrowUp"||e.key==="w"||e.key==="W"){ e.preventDefault(); duelAction("dupe","tie"); }
+      else if(e.key==="ArrowDown"||e.key==="s"||e.key==="S"){ e.preventDefault(); duelAction("dupe","reject"); }
       else if(e.key==="t"||e.key==="T"){ duelAction("dupe","tie"); }
       else if(e.key==="u"||e.key==="U"){ dupeUndo(); }
       return;
     }
     if($("viewDuel").classList.contains("hidden")) return;
-    if(e.key==="ArrowLeft"){ e.preventDefault(); duelAction("duel","left"); }
-    else if(e.key==="ArrowRight"){ e.preventDefault(); duelAction("duel","right"); }
-    else if(e.key==="ArrowUp"){ e.preventDefault(); duelAction("duel","tie"); }
-    else if(e.key==="ArrowDown"){ e.preventDefault(); duelAction("duel","reject"); }
+    if(e.key==="ArrowLeft"||e.key==="a"||e.key==="A"){ e.preventDefault(); duelAction("duel","left"); }
+    else if(e.key==="ArrowRight"||e.key==="d"||e.key==="D"){ e.preventDefault(); duelAction("duel","right"); }
+    else if(e.key==="ArrowUp"||e.key==="w"||e.key==="W"){ e.preventDefault(); duelAction("duel","tie"); }
+    else if(e.key==="ArrowDown"||e.key==="s"||e.key==="S"){ e.preventDefault(); duelAction("duel","reject"); }
     else if(e.key==="t"||e.key==="T"){ duelAction("duel","tie"); }
     else if(e.key==="u"||e.key==="U"){ undo(); }
-    else if(e.key==="a"||e.key==="A"){ rejectItem(leftItem); }
-    else if(e.key==="s"||e.key==="S"){ lockItem(leftItem); }
+    else if(e.key==="z"||e.key==="Z"){ rejectItem(leftItem); }
+    else if(e.key==="q"||e.key==="Q"){ lockItem(leftItem); }
     else if(e.key==="k"||e.key==="K"){ rejectItem(rightItem); }
     else if(e.key==="l"||e.key==="L"){ lockItem(rightItem); }
   });
