@@ -69,3 +69,5 @@ On every head-to-head screen: **←/→** pick, **↑** tie (keep both),
 **↓** reject both. Buttons for tie and reject-both are on screen too. If
 reject-both empties a batch, that batch is reported as having no winner on
 the winners sheet.
+
+Close calls: if a pair takes a long time to decide (>=3s and >=2.5x your rolling median decision time), the losing photo gets a contemplation boost — it ranks at the front of Others, gets wildcard-rescue priority, and shows a "close call" tag. Winners and Selects are never changed by this. Tie and reject-both get no boost.

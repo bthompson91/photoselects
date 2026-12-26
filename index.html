@@ -1355,6 +1355,8 @@
       mergeRuns:runsToPaths(mergeRuns), mergeNext:runsToPaths(mergeNext), mergeIdx:mergeIdx, mergeL:mergeL, mergeR:mergeR, mergeOut:pathsOf(mergeOut),
       mergePass:mergePass, mergeRunSize:mergeRunSize, totalEstimated:totalEstimated, finished:finished,
       topKStage:topKStage, duelMode:duelMode, catPicks:catPicks, catInfo:catInfo, people:people,
+      closeCalls:items.reduce(function(o,it){ if(it.closeCall>0) o[it.path]=it.closeCall; return o; },{}),
+      decisionTimes:decisionTimes.slice(-30),
       selectSet:Object.keys(selectSet).map(function(id){ var it=items[+id]; return it?it.path:null; }).filter(Boolean) };
   }
   function setSavedIndicator(txt, bad){
@@ -1685,6 +1687,8 @@
     insLow = d.insLow||0; insHigh = d.insHigh||0; insTarget = itemsByPaths(d.insTarget);
     insDisplaced = itemsByPaths([d.insDisplaced])[0]||null; wcCurrent = itemsByPaths([d.wcCurrent])[0]||null;
     ranked = itemsByPaths(d.ranked); picks = d.picks||0;
+    if(d.closeCalls) Object.keys(d.closeCalls).forEach(function(p){ var it=itemsByPaths([p])[0]; if(it) it.closeCall = d.closeCalls[p]; });
+    if(d.decisionTimes && d.decisionTimes.length) decisionTimes = d.decisionTimes.slice(-30);
     totalEstimated = d.totalEstimated||estimateTotal(pool.length||items.length);
     mergeRuns = runsFromPaths(d.mergeRuns); mergeNext = runsFromPaths(d.mergeNext);
     mergeIdx=d.mergeIdx||0; mergeL=d.mergeL||0; mergeR=d.mergeR||0; mergeOut=itemsByPaths(d.mergeOut);
@@ -2776,6 +2780,7 @@
     renderDupe(Math.random() < 0.5);
   }
   function renderDupe(currentOnLeft){
+    markPairShown();
     dupeLeftItem = currentOnLeft ? dupeCurrent : dupePivot;
     dupeRightItem = currentOnLeft ? dupePivot : dupeCurrent;
     $("dupeImgLeft").src = dupeLeftItem.url; $("dupeImgLeft").alt = dupeLeftItem.name;
@@ -3123,6 +3128,7 @@
     topKStage="ko"; duelMode="ko"; show("duel"); presentKO(); saveProgress(); updateStats();
   }
   function renderTopKDuel(tagL, tagR, subHtml){
+    markPairShown();
     var onLeft = Math.random() < 0.5;
     leftItem = onLeft ? current : pivot; rightItem = onLeft ? pivot : current;
     $("imgLeft").src = leftItem.url; $("imgLeft").alt = leftItem.name;
@@ -3154,7 +3160,7 @@
         queue.push(loser);
       });
     });
-    queue.sort(function(a,b){ return qualityScore(b)-qualityScore(a); });
+    queue.sort(function(a,b){ return (qualityScore(b)+(b.closeCall||0)*1000)-(qualityScore(a)+(a.closeCall||0)*1000); });
     wcQueue = queue; wcTotal = queue.length; wcIdx = 0;
     if(!queue.length){ finish(); return; }
     duelMode = "wildcard"; show("duel"); presentWildcard(); updateStats();
@@ -3173,6 +3179,7 @@
       "<b>Stage 3 of 3 — Wildcard rescue " + (wcIdx+1) + " of " + wcTotal + "</b> · Lost only to a top-10 winner. Beat the current <b>#" + effK() + "</b> to swap into the top " + effK() + "; lose and it stays in Others.");
   }
   function renderTopKDuel2(tagL, tagR, subHtml){
+    markPairShown();
     var onLeft = Math.random() < 0.5;
     leftItem = onLeft ? current : pivot; rightItem = onLeft ? pivot : current;
     $("imgLeft").src = leftItem.url; $("imgLeft").alt = leftItem.name;
@@ -3293,6 +3300,7 @@
   }
   var leftItem = null, rightItem = null;
   function renderDuel(currentOnLeft){
+    markPairShown();
     // Fresh pair: both photos are the heads of the two runs being merged.
     // Neither is a "challenger" and neither stays on screen as a pivot —
     // the winner leaves this merge into the merged order, the other
@@ -3476,6 +3484,7 @@
     var q = item.q, out = exifHTML(item, "rexif");
     if(q && q.flags && q.flags.length) out += '<span class="rflags">' + q.flags.map(esc).join(" · ") + '</span>';
     if(q && q.desc) out += '<span class="rdesc">' + esc(q.desc) + '</span>';
+    if(item.closeCall > 0) out += '<span class="flag">🤔 close call — took a while to decide against it</span>';
     out += aiLabelsHTML(item);
     return out;
   }
@@ -3514,9 +3523,16 @@
       var e = { item:it, rank:i+1 };
       if(selectSet[it.id]) g.Selects.push(e); else g.Others.push(e);
     });
-    dupeLosers.forEach(function(it){ g.Others.push({ item:it, rank:null, dupe:true }); });
-    koLosers.forEach(function(it){ if(ranked.indexOf(it)>=0||lockedSelects.indexOf(it)>=0||rejected.indexOf(it)>=0) return; g.Others.push({ item:it, rank:null, ko:true }); });
-    filteredOut.forEach(function(it){ g.Others.push({ item:it, rank:null, filtered:true }); });
+    var nonRankedOthers = [];
+    dupeLosers.forEach(function(it){ nonRankedOthers.push({ item:it, rank:null, dupe:true }); });
+    koLosers.forEach(function(it){ if(ranked.indexOf(it)>=0||lockedSelects.indexOf(it)>=0||rejected.indexOf(it)>=0) return; nonRankedOthers.push({ item:it, rank:null, ko:true }); });
+    filteredOut.forEach(function(it){ if(ranked.indexOf(it)>=0||lockedSelects.indexOf(it)>=0) return; nonRankedOthers.push({ item:it, rank:null, filtered:true }); });
+    // Close calls first in Others (contemplation boost), then ranked
+    // Others in rank order, then the rest.
+    var boosted = nonRankedOthers.filter(function(e){ return (e.item.closeCall||0) > 0; })
+      .sort(function(a,b){ return (b.item.closeCall||0)-(a.item.closeCall||0); });
+    var plain = nonRankedOthers.filter(function(e){ return !(e.item.closeCall>0); });
+    g.Others = boosted.concat(g.Others, plain);
     rejected.forEach(function(it){ g.Rejects.push({ item:it, rank:null }); });
     cullRejected.forEach(function(it){ if(rejected.indexOf(it)<0) g.Rejects.push({ item:it, rank:null, culled:true }); });
     return g;
@@ -4282,6 +4298,32 @@
   $("btnZip").addEventListener("click", downloadSortedZip);
   $("btnConvert").addEventListener("click", convertFallback);
   $("btnSkipConvert").addEventListener("click", function(){ fallbackDismissed = true; renderFallback(); });
+  /* Contemplation boost: a pair that took a long time to decide was a
+     close call, so the loser ranks higher in Others / wildcard rescue /
+     duplicate runner-ups (never changes winners/Selects). Relative to
+     pace: boost only if duration >= 3s AND >= 2.5x the rolling median
+     of the last 30 decisions; boost = min(1, log2(ratio/2.5 + 1)).
+     Durations >5min or while tab hidden are ignored (not contemplation).
+     Tie: no loser, no boost. Reject-both: neither wanted, no boost. */
+  var pairShownAt = 0, decisionTimes = [];
+  function markPairShown(){ pairShownAt = Date.now(); }
+  function recordDecision(loser){
+    if(!pairShownAt) return;
+    var dur = Date.now() - pairShownAt;
+    pairShownAt = 0;
+    if(dur < 0 || dur > 300000) return;
+    if(typeof document !== "undefined" && document.hidden) return;
+    var times = decisionTimes.slice().sort(function(a,b){ return a-b; });
+    var median = times.length >= 5 ? times[Math.floor(times.length/2)] : 0;
+    decisionTimes.push(dur);
+    if(decisionTimes.length > 30) decisionTimes.shift();
+    if(!loser || !median) return;
+    var ratio = dur / Math.max(median, 1);
+    if(dur >= 3000 && ratio >= 2.5){
+      var boost = Math.min(1, Math.log2(ratio/2.5 + 1));
+      if(boost > (loser.closeCall || 0)){ loser.closeCall = boost; loser.closeCallMs = dur; }
+    }
+  }
   /* Pick feedback: chosen = green outline, other = monochrome + red
      outline, brief hold, then advance. Tie = both green. Reject both
      = both monochrome + red. Intents queue during the hold and are
@@ -4295,6 +4337,8 @@
   function duelAction(kind, intent){
     if(pickFeedbackBusy && pickFeedbackFlush){ pickFeedbackFlush(); } // fast repeat: skip remaining flash instantly
     if(pickFeedbackBusy){ pickFeedbackQueue.push([kind, intent]); return; }
+    recordDecision(intent==="left" ? (kind==="dupe" ? dupeRightItem : rightItem)
+      : intent==="right" ? (kind==="dupe" ? dupeLeftItem : leftItem) : null);
     var leftBtn = $(kind==="dupe" ? "dupePickLeft" : "pickLeft");
     var rightBtn = $(kind==="dupe" ? "dupePickRight" : "pickRight");
     if(intent==="left"){ leftBtn.classList.add("picked-win"); rightBtn.classList.add("picked-lose"); }
